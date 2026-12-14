@@ -1,0 +1,1278 @@
+<script>
+(function() {
+  const $ = function(id) { return document.getElementById(id); };
+
+  const state = {
+    bootstrap: null,
+    allRows: [],
+    filteredRows: [],
+    tournamentColumns: [],
+    activeTournamentId: "TS_95411C4E_7723_4D2C_B166_77D0889EE8A7",
+    activeTournamentName: "بطولة سبورتنج (مباشر)",
+    page: 1,
+    pageSize: 100,
+    selectedPlayer: null,
+    debounceTimer: null,
+    autoRefreshTimer: null,
+    liveStamp: null,
+    liveCheckedAt: "",
+    liveAt: "",
+    polling: false,
+  };
+
+  function inferRoundFromPoints(points, tournamentClass) {
+    if (
+      points === null ||
+      points === undefined ||
+      !tournamentClass ||
+      tournamentClass === "UNCONFIRMED" ||
+      !state.bootstrap ||
+      !state.bootstrap.goldPoints ||
+      !state.bootstrap.goldPoints.table
+    ) {
+      return "";
+    }
+    const table = state.bootstrap.goldPoints.table;
+    const rounds = Object.keys(table);
+    const num = Number(points);
+    for (let i = 0; i < rounds.length; i++) {
+      const rc = rounds[i];
+      if (table[rc] && Number(table[rc][tournamentClass]) === num) {
+        return rc;
+      }
+    }
+    return "";
+  }
+
+  function getElSeidClass() {
+    const list = (state.bootstrap && state.bootstrap.tournaments) || [];
+    const seid = list.find(function(t) {
+      return (
+        t.tournament_id === "CAL_2026_EL_SEID_CLUB" ||
+        /الصيد|el\s*seid/i.test(String(t.name || ""))
+      );
+    });
+    if (seid && seid.tournament_class && seid.tournament_class !== "UNCONFIRMED") {
+      return seid.tournament_class;
+    }
+    return "CLUB_TIER_2";
+  }
+
+  function formatRoundBadge(rawVal) {
+    const raw = String(rawVal === undefined || rawVal === null ? "" : rawVal).trim().toUpperCase();
+    if (!raw) return { text: "", kind: "" };
+    if (raw === "1" || raw === "FIRST" || raw === "1ST") return { text: "1", kind: "top" };
+    if (raw === "2" || raw === "SECOND" || raw === "2ND") return { text: "2", kind: "top" };
+    if (raw === "3" || raw === "THIRD" || raw === "3RD") return { text: "3", kind: "top" };
+    if (raw === "4" || raw === "FOURTH" || raw === "4TH") return { text: "4", kind: "top" };
+    if (raw === "8" || raw === "QF" || raw === "R8") return { text: "8", kind: "" };
+    if (raw === "16" || raw === "R16") return { text: "16", kind: "" };
+    if (raw === "32" || raw === "MD_R32" || raw === "MAIN_R32") return { text: "32", kind: "" };
+    if (raw === "32Q" || raw === "PRELIM_R32" || raw === "Q32") return { text: "32Q", kind: "qual" };
+    if (raw === "64" || raw === "R64") return { text: "64", kind: "qual" };
+    if (raw === "128" || raw === "R128") return { text: "128", kind: "qual" };
+    if (raw === "256" || raw === "R256") return { text: "256", kind: "qual" };
+    return { text: raw, kind: "" };
+  }
+
+  function renderTableHeader() {
+    const thead = $("live-ranking-head");
+    if (!thead) return;
+    thead.replaceChildren();
+    const tr = document.createElement("tr");
+    const columns = [
+      { label: "حالي", align: "" },
+      { label: "سابق", align: "" },
+      { label: "تغيير", align: "" },
+      { label: "الكود", align: "" },
+      { label: "اسم اللاعب", align: "align-right" },
+      { label: "تاريخ\nالميلاد", align: "" },
+      { label: "النادي", align: "align-right" },
+      { label: "المرحلة", align: "" },
+      { label: "الإسكندرية", align: "" },
+      { label: "الجزيرة", align: "" },
+      { label: "الزهور", align: "" },
+      { label: "كأس\nمصر", align: "" },
+      { label: "الصيد", align: "" },
+      { label: "المعادي", align: "" },
+      { label: "سبورتنج", align: "", isLive: true },
+      { label: "نقاط\nالتصنيف", align: "", gold: true },
+    ];
+    columns.forEach(function(col) {
+      const th = document.createElement("th");
+      if (col.align) th.className = col.align;
+      if (col.gold) th.style.color = "var(--gold)";
+      th.style.whiteSpace = "pre-line";
+      if (col.isLive) {
+        th.style.color = "var(--cyan)";
+        const dot = document.createElement("span");
+        dot.className = "live-dot";
+        dot.style.marginInlineEnd = "5px";
+        th.appendChild(dot);
+        th.appendChild(document.createTextNode(col.label));
+      } else {
+        th.textContent = col.label;
+      }
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr);
+  }
+
+  function setActiveTab(tabName) {
+    document.querySelectorAll(".tab-btn").forEach(function(btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
+    });
+    ["live", "tournament", "admin"].forEach(function(name) {
+      const el = $("tab-" + name);
+      if (el) el.classList.toggle("hidden", name !== tabName);
+    });
+  }
+
+  function showTableError(msg) {
+    const body = $("live-ranking-body");
+    body.replaceChildren();
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 8;
+    td.className = "empty-cell error-text";
+    td.textContent = msg;
+    tr.appendChild(td);
+    body.appendChild(tr);
+    $("displayed-count").textContent = "تعذر التحميل";
+  }
+
+  function populateSelect(selectEl, items, defaultLabel, getVal, getLabel) {
+    selectEl.replaceChildren();
+    if (defaultLabel !== null) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = defaultLabel;
+      selectEl.appendChild(opt);
+    }
+    (items || []).forEach(function(item) {
+      const opt = document.createElement("option");
+      opt.value = getVal(item);
+      opt.textContent = getLabel(item);
+      selectEl.appendChild(opt);
+    });
+  }
+
+  function renderGoldPointsTable(goldPoints) {
+    const body = $("gold-points-body");
+    body.replaceChildren();
+    if (!goldPoints || !goldPoints.table) return;
+    const defaultOrder = [
+      "FIRST", "SECOND", "THIRD", "FOURTH", "QF", "R16",
+      "MD_R32", "PRELIM_R32", "R64", "R128", "R256",
+    ];
+    const rounds = Object.keys(goldPoints.table).sort(function(a, b) {
+      const metaA = (goldPoints.rounds && goldPoints.rounds[a]) || {};
+      const metaB = (goldPoints.rounds && goldPoints.rounds[b]) || {};
+      const ordA = Number(metaA.sortOrder || (defaultOrder.indexOf(a) !== -1 ? defaultOrder.indexOf(a) + 1 : 999));
+      const ordB = Number(metaB.sortOrder || (defaultOrder.indexOf(b) !== -1 ? defaultOrder.indexOf(b) + 1 : 999));
+      return ordA - ordB;
+    });
+    const classes = ["REPUBLIC", "EGYPT_CUP", "REGIONS", "CLUB_TIER_1", "CLUB_TIER_2"];
+
+    rounds.forEach(function(roundCode) {
+      const tr = document.createElement("tr");
+      const meta = (goldPoints.rounds && goldPoints.rounds[roundCode]) || {};
+      const cells = [
+        meta.label_ar ? meta.label_ar + " (" + roundCode + ")" : roundCode,
+        meta.drawType === "QUALIFYING" ? "تمهيدي" : "رئيسي",
+      ];
+      classes.forEach(function(cls) {
+        cells.push(goldPoints.table[roundCode][cls]);
+      });
+      cells.forEach(function(val, idx) {
+        const td = document.createElement("td");
+        td.textContent = val === undefined || val === null ? "—" : String(val);
+        if (idx === 0) td.className = "name-cell";
+        if (idx === 6) td.style.color = "var(--cyan)";
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  function buildChangeBadge(row) {
+    const span = document.createElement("span");
+    if (row && row.isOverAge) {
+      span.className = "badge badge-overage";
+      span.textContent = "تجاوز السن";
+      return span;
+    }
+    const num = Number((row && row.rankChange) || 0);
+    const ptsChg = Number((row && row.pointsRankChange) || 0);
+    const ageChg = Number((row && row.ageOutRankChange) || 0);
+
+    if (num === 0 && ptsChg === 0 && ageChg === 0) {
+      span.className = "badge badge-same";
+      span.textContent = "=";
+      return span;
+    }
+
+    let detail = "";
+    if (ptsChg !== 0 && ageChg !== 0) {
+      const pSign = ptsChg > 0 ? "+" : "";
+      const aSign = ageChg > 0 ? "+" : "";
+      detail = " (" + pSign + ptsChg + " نقاط / " + aSign + ageChg + " سن)";
+    } else if (ageChg !== 0) {
+      detail = " (سن)";
+    } else if (ptsChg !== 0) {
+      detail = " (نقاط)";
+    }
+
+    if (num > 0) {
+      span.className = "badge badge-up";
+      span.textContent = "▲ +" + num + detail;
+    } else if (num < 0) {
+      span.className = "badge badge-down";
+      span.textContent = "▼ " + num + detail;
+    } else {
+      span.className = "badge badge-same";
+      span.textContent = "=" + detail;
+    }
+    return span;
+  }
+
+  function applyClientFiltersAndRender() {
+    const cat = $("category-filter").value;
+    const club = $("club-filter").value;
+    const showOverAge = $("show-overage").checked;
+    const q = $("search-input").value.trim().toLocaleLowerCase();
+
+    state.filteredRows = state.allRows.filter(function(row) {
+      if (cat && String(row.categoryId) !== cat) return false;
+      if (club && String(row.clubId) !== club) return false;
+      if (!showOverAge && row.isOverAge) return false;
+      if (q) {
+        const hay = [
+          row.playerName,
+          row.playerNameEn,
+          row.federationPlayerCode,
+          row.birthDate,
+          row.clubName,
+          row.categoryCode,
+        ].join(" ").toLocaleLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    state.page = 1;
+    renderCurrentPage();
+  }
+
+  function renderCurrentPage() {
+    const rows = state.filteredRows;
+    const total = rows.length;
+    const size = Number(state.pageSize) || 100;
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    if (state.page > totalPages) state.page = totalPages;
+
+    const start = (state.page - 1) * size;
+    const slice = rows.slice(start, start + size);
+
+    $("displayed-count").textContent = total + " لاعباً معروضاً";
+    $("kpi-displayed").textContent = String(total);
+    $("kpi-total-sub").textContent = "من إجمالي " + state.allRows.length + " سجل تصنيف";
+    $("page-info").textContent = "صفحة " + state.page + " من " + totalPages + " (" + total + " لاعب)";
+    $("prev-page-btn").disabled = state.page <= 1;
+    $("next-page-btn").disabled = state.page >= totalPages;
+
+    const body = $("live-ranking-body");
+    body.replaceChildren();
+
+    const totalCols = 16;
+
+    if (!slice.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = totalCols;
+      td.className = "empty-cell";
+      td.textContent = "لا توجد نتائج مطابقة. تأكد من تشغيل setupProject() و syncOfficialSource() في Apps Script.";
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+
+    function appendEventCell(tr, ev, clubTag, isDropped) {
+      const tdEv = document.createElement("td");
+      tdEv.className = "t-cell" + (isDropped ? " t-dropped" : "");
+      if (ev && ev.points !== null && ev.points !== undefined) {
+        const ptsSpan = document.createElement("span");
+        ptsSpan.className = "t-pts";
+        ptsSpan.textContent = String(ev.points);
+        tdEv.appendChild(ptsSpan);
+
+        const rb = formatRoundBadge(ev.positionRaw || ev.position);
+        const subText = clubTag && rb.text
+          ? clubTag + " · " + rb.text
+          : clubTag || rb.text;
+        if (subText) {
+          const rndSpan = document.createElement("span");
+          rndSpan.className = "t-round" + (rb.kind ? " " + rb.kind : "");
+          rndSpan.textContent = subText;
+          tdEv.appendChild(rndSpan);
+        }
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "muted-dash";
+        dash.textContent = "-";
+        tdEv.appendChild(dash);
+      }
+      tr.appendChild(tdEv);
+    }
+
+    const frag = document.createDocumentFragment();
+    slice.forEach(function(row) {
+      const tr = document.createElement("tr");
+      tr.addEventListener("click", function() { openPlayerModal(row); });
+      const droppedSet = row.droppedTournamentIds || [];
+      const isDroppedId = function(id) { return droppedSet.indexOf(String(id)) !== -1; };
+
+      // 1. Current Rank (حالي)
+      const tdRank = document.createElement("td");
+      const rNum = Number(row.currentRank || 0);
+      tdRank.className = "t-cell rank-num" + (rNum >= 1 && rNum <= 3 ? " top3" : "");
+      tdRank.textContent = row.isOverAge ? "–" : (rNum || "—");
+      tr.appendChild(tdRank);
+
+      // 2. Previous Rank (سابق)
+      const tdPrev = document.createElement("td");
+      tdPrev.className = "t-cell prev-rank";
+      tdPrev.textContent = row.previousRank !== null && row.previousRank !== "" ? String(row.previousRank) : "—";
+      tr.appendChild(tdPrev);
+
+      // 3. Change Badge (تغيير — points vs age-out breakdown)
+      const tdChange = document.createElement("td");
+      tdChange.className = "t-cell";
+      tdChange.appendChild(buildChangeBadge(row));
+      tr.appendChild(tdChange);
+
+      // 4. Player Code (الكود)
+      const tdCode = document.createElement("td");
+      tdCode.className = "t-cell code-cell";
+      tdCode.textContent = row.federationPlayerCode || row.playerId || "—";
+      tr.appendChild(tdCode);
+
+      // 5. Player Name (اسم اللاعب)
+      const tdName = document.createElement("td");
+      tdName.className = "name-cell align-right";
+      tdName.textContent = row.playerName || "—";
+      tr.appendChild(tdName);
+
+      // 6. Birth Date (تاريخ الميلاد)
+      const tdDob = document.createElement("td");
+      tdDob.className = "t-cell dob-cell";
+      tdDob.dir = "ltr";
+      tdDob.textContent = formatShortDate(row.birthDate) || "—";
+      tr.appendChild(tdDob);
+
+      // 6. Club (النادي)
+      const tdClub = document.createElement("td");
+      tdClub.className = "club-cell align-right";
+      tdClub.textContent = row.clubName || "—";
+      tr.appendChild(tdClub);
+
+      // 7. Category pill (المرحلة)
+      const tdCat = document.createElement("td");
+      tdCat.className = "t-cell";
+      const catBadge = document.createElement("span");
+      catBadge.className = "badge badge-cat";
+      catBadge.textContent = row.categoryCode || row.categoryId || "—";
+      tdCat.appendChild(catBadge);
+      tr.appendChild(tdCat);
+
+      // Map historical events by tournament key
+      const evByKey = {};
+      let seidEvent = null;
+      (row.historicalEvents || []).forEach(function(ev) {
+        if (ev.isUnlistedOfficial || ev.tournamentId === "OFFICIAL_UNLISTED_TOURNAMENT") {
+          seidEvent = ev;
+        } else {
+          evByKey[String(ev.tournamentId)] = ev;
+        }
+      });
+
+      // 8. الإسكندرية (event_1)
+      appendEventCell(tr, evByKey["event_1"], "", isDroppedId("event_1"));
+
+      // 9. الجزيرة (event_3 — independent column)
+      appendEventCell(tr, evByKey["event_3"], "", isDroppedId("event_3"));
+
+      // 10. الزهور (event_5 — independent column)
+      appendEventCell(tr, evByKey["event_5"], "", isDroppedId("event_5"));
+
+      // 11. كأس مصر (event_7)
+      appendEventCell(tr, evByKey["event_7"], "", isDroppedId("event_7"));
+
+      // 12. الصيد (official reconciled tournament; infers round from GOLD table)
+      let seidDisplayEv = seidEvent;
+      if (seidEvent && !seidEvent.positionRaw && !seidEvent.position) {
+        const inferredRc = inferRoundFromPoints(seidEvent.points, getElSeidClass());
+        if (inferredRc) {
+          seidDisplayEv = Object.assign({}, seidEvent, { positionRaw: inferredRc });
+        }
+      }
+      appendEventCell(tr, seidDisplayEv, "", isDroppedId("OFFICIAL_UNLISTED_TOURNAMENT"));
+
+      // 13. المعادي (independent column — completed Dec 4-10)
+      if (row.maadiPoints !== null && row.maadiPoints !== undefined) {
+        appendEventCell(
+          tr,
+          { points: row.maadiPoints, positionRaw: row.maadiRound || "" },
+          "",
+          isDroppedId("CAL_2026_MAADI_CLUB")
+        );
+      } else {
+        appendEventCell(tr, null, "", false);
+      }
+
+      // 14. سبورتنج (LIVE active tournament — pulsing dot if ACTIVE)
+      const tdPts = document.createElement("td");
+      tdPts.className = "t-cell" + (isDroppedId(state.activeTournamentId) ? " t-dropped" : "");
+      if (row.addedPoints !== null && row.addedPoints !== undefined) {
+        const ptsBadge = document.createElement("span");
+        ptsBadge.className = "t-live-pts";
+        if (String(row.tournamentStatus).toUpperCase() === "ACTIVE") {
+          const liveDot = document.createElement("span");
+          liveDot.className = "live-dot";
+          liveDot.style.width = "6px";
+          liveDot.style.height = "6px";
+          liveDot.style.marginInlineEnd = "4px";
+          ptsBadge.appendChild(liveDot);
+        }
+        ptsBadge.appendChild(document.createTextNode("+" + row.addedPoints));
+        tdPts.appendChild(ptsBadge);
+
+        const liveRound = formatRoundBadge(row.roundReached);
+        if (liveRound.text) {
+          const rndEl = document.createElement("span");
+          rndEl.className = "t-live-round";
+          rndEl.textContent = liveRound.text;
+          tdPts.appendChild(rndEl);
+        }
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "muted-dash";
+        dash.textContent = "-";
+        tdPts.appendChild(dash);
+      }
+      tr.appendChild(tdPts);
+
+      // 15. نقاط التصنيف (VERY LAST COLUMN)
+      const tdScore = document.createElement("td");
+      tdScore.className = "t-cell";
+      const scoreVal = document.createElement("span");
+      scoreVal.className = "t-pts";
+      scoreVal.style.color = "var(--gold)";
+      scoreVal.textContent =
+        row.provisionalScore !== null && row.provisionalScore !== undefined
+          ? Number(row.provisionalScore).toFixed(2).replace(/\.00$/, "")
+          : "—";
+      tdScore.appendChild(scoreVal);
+      const avgSub = document.createElement("span");
+      avgSub.className = "t-round";
+      avgSub.textContent =
+        Number(row.averagePoints || 0).toFixed(2).replace(/\.00$/, "") +
+        " + " +
+        Number(row.conductPoints || 0);
+      tdScore.appendChild(avgSub);
+      tr.appendChild(tdScore);
+
+      frag.appendChild(tr);
+    });
+
+    body.appendChild(frag);
+  }
+
+  function loadLiveRankings(bypassCache) {
+    $("displayed-count").textContent = "جارٍ التحميل...";
+    const tournamentId = state.activeTournamentId;
+    const categoryId = $("category-filter").value;
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || !res.ok) {
+          showTableError((res && res.error) || "فشل تحميل جدول التصنيف المباشر.");
+          return;
+        }
+        applyLivePayload(res);
+      })
+      .withFailureHandler(function(err) {
+        showTableError(err.message || String(err));
+      })
+      .apiGetLiveRankings({
+        tournamentId: tournamentId,
+        categoryId: categoryId,
+        showOverAge: true,
+        bypassCache: Boolean(bypassCache),
+      });
+  }
+
+  function applyLivePayload(res) {
+    state.allRows = res.rows || [];
+    state.liveStamp = res.liveStamp === undefined ? null : res.liveStamp;
+    state.tournamentColumns = res.tournamentColumns || [];
+    state.activeTournamentName =
+      (res.tournament && res.tournament.name) || "المعادي / سبورتنج";
+    renderTableHeader();
+    $("kpi-active-pts").textContent = String(res.activePlayersInTournament || 0);
+    if (res.lastOfficialSyncAt && !state.liveCheckedAt) {
+      $("last-sync-pill").textContent =
+        "آخر مزامنة: " + res.lastOfficialSyncAt.slice(0, 16).replace("T", " ");
+    }
+    if (res.tournament) {
+      $("kpi-tournament-class").textContent =
+        res.tournament.name || res.tournament.tournament_class;
+      if (res.tournament.source_url) {
+        $("kpi-tournament-link").href = res.tournament.source_url;
+      }
+    }
+    applyClientFiltersAndRender();
+  }
+
+  function openPlayerModal(row) {
+    state.selectedPlayer = row;
+    $("modal-player-meta").textContent =
+      (row.categoryCode || "") + " • كود اللاعب: " + (row.federationPlayerCode || row.playerId);
+    $("modal-player-name").textContent = row.playerName || "—";
+    $("modal-player-club").textContent =
+      (row.clubName || "—") + " • الرانك الحالي: #" + (row.currentRank || "—");
+
+    const list = $("modal-history-list");
+    list.replaceChildren();
+    const droppedSet = row.droppedTournamentIds || [];
+    (row.historicalEvents || []).forEach(function(ev, i) {
+      const li = document.createElement("li");
+      const isDropped = droppedSet.indexOf(String(ev.tournamentId)) !== -1;
+      const left = document.createElement("span");
+      const rawPos = ev.positionRaw || ev.position || (ev.isUnlistedOfficial ? inferRoundFromPoints(ev.points, getElSeidClass()) : "");
+      const rb = formatRoundBadge(rawPos);
+      const labelName = ev.isUnlistedOfficial ? "بطولة نادي الصيد" : (ev.name || ev.tournamentId);
+      left.textContent = (i + 1) + ". " + labelName + (rb.text ? " — " + rb.text : "") + (isDropped ? " (ملغاة)" : "");
+      if (isDropped) left.style.opacity = "0.55";
+      const right = document.createElement("strong");
+      right.textContent = String(ev.points);
+      if (isDropped) {
+        right.style.textDecoration = "line-through";
+        right.style.opacity = "0.55";
+      }
+      li.appendChild(left);
+      li.appendChild(right);
+      list.appendChild(li);
+    });
+
+    if (row.addedPoints !== null && row.addedPoints !== undefined) {
+      const li = document.createElement("li");
+      const left = document.createElement("span");
+      left.style.color = "var(--cyan)";
+      const liveRb = formatRoundBadge(row.roundReached);
+      left.textContent = state.activeTournamentName + (liveRb.text ? " — " + liveRb.text : " (مباشر)");
+      const right = document.createElement("strong");
+      right.style.color = "var(--cyan)";
+      right.textContent = "+" + row.addedPoints;
+      li.appendChild(left);
+      li.appendChild(right);
+      list.appendChild(li);
+    }
+
+    $("modal-tournament-count").textContent =
+      "بطولات شارك فيها: " + (row.tournamentCount || 0) +
+      (droppedSet.length ? " · ملغاة: " + droppedSet.length : "");
+    $("modal-formula-line").textContent =
+      "المعدل: " +
+      Number(row.averagePoints || 0).toFixed(2) +
+      " + السلوك " +
+      Number(row.conductPoints || 0) +
+      " = " +
+      Number(row.provisionalScore || 0).toFixed(2);
+
+    $("target-table-wrap").classList.add("hidden");
+    $("target-table-wrap").replaceChildren();
+    $("sim-result-box").classList.add("hidden");
+    $("sim-bars-chart").classList.add("hidden");
+
+    // Populate target category selector (current vs next older category)
+    const simCatSel = $("sim-target-cat");
+    if (simCatSel) {
+      simCatSel.replaceChildren();
+      const ageOrder = ["U11", "U13", "U15", "U17", "U19", "U23", "SENIOR"];
+      const curCat = String(row.categoryId || "");
+      const m = curCat.match(/^(BS|GS)_U(11|13|15|17|19|23)$/);
+      let nextCat = "";
+      if (m) {
+        const idx = ageOrder.indexOf("U" + m[2]);
+        if (idx !== -1 && idx + 1 < ageOrder.length) {
+          nextCat = ageOrder[idx + 1] === "SENIOR" ? (m[1] === "GS" ? "WS" : "MS") : (m[1] + "_" + ageOrder[idx + 1]);
+        }
+      }
+      const optCur = document.createElement("option");
+      optCur.value = curCat;
+      optCur.textContent = "الفئة الحالية (" + (row.categoryCode || curCat) + ")";
+      simCatSel.appendChild(optCur);
+      if (nextCat) {
+        const optNext = document.createElement("option");
+        optNext.value = nextCat;
+        optNext.textContent = "الفئة الأعلى التالية (" + nextCat.replace(/_/g, " ") + ") — تظبيط الرانك قبل الصعود";
+        simCatSel.appendChild(optNext);
+      }
+    }
+
+    // Load planned tournaments & window-based age eligibility
+    const plannedList = $("modal-planned-list");
+    if (plannedList) {
+      plannedList.replaceChildren();
+      const loadingLi = document.createElement("li");
+      loadingLi.style.color = "var(--muted)";
+      loadingLi.textContent = "جارٍ فحص البطولات القادمة حسب تاريخ الميلاد...";
+      plannedList.appendChild(loadingLi);
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          plannedList.replaceChildren();
+          if (!res || !res.ok || !res.tournaments || !res.tournaments.length) {
+            const emptyLi = document.createElement("li");
+            emptyLi.style.color = "var(--muted)";
+            emptyLi.textContent = "لا توجد بطولات مخططة أو جارية حالياً.";
+            plannedList.appendChild(emptyLi);
+            return;
+          }
+          res.tournaments.forEach(function(t) {
+            const li = document.createElement("li");
+            const left = document.createElement("span");
+            const dates = t.startDate && t.endDate ? " (" + t.startDate + " → " + t.endDate + ")" : "";
+            left.textContent = t.name + dates;
+            const right = document.createElement("strong");
+            if (t.eligibleInCurrentCategory === false) {
+              right.style.color = "var(--amber-text)";
+              right.textContent = "⚠️ يلزم الفئة الأعلى: " + String(t.recommendedCategoryId || "").replace(/_/g, " ");
+            } else if (t.eligibleInCurrentCategory === true) {
+              right.style.color = "var(--green)";
+              right.textContent = "✓ مؤهل (" + String(t.recommendedCategoryId || "").replace(/_/g, " ") + ")";
+            } else {
+              right.style.color = "var(--muted)";
+              right.textContent = "تاريخ الميلاد غير مسجل";
+            }
+            li.appendChild(left);
+            li.appendChild(right);
+            plannedList.appendChild(li);
+          });
+        })
+        .withFailureHandler(function() {
+          plannedList.replaceChildren();
+        })
+        .apiGetPlayerPlannedEligibility({
+          playerId: row.playerId,
+          categoryId: row.categoryId,
+          birthDate: row.birthDate,
+        });
+    }
+
+    $("player-modal-backdrop").classList.add("open");
+  }
+
+  function loadTargetRoundTable() {
+    if (!state.selectedPlayer) return;
+    const wrap = $("target-table-wrap");
+    wrap.classList.remove("hidden");
+    wrap.textContent = "جارٍ حساب جدول الأدوار...";
+    google.script.run
+      .withSuccessHandler(function(res) {
+        wrap.replaceChildren();
+        if (!res || !res.ok) {
+          wrap.textContent = (res && res.error) || "تعذر الحساب.";
+          return;
+        }
+        const tbl = document.createElement("table");
+        tbl.className = "target-table";
+        const thead = document.createElement("thead");
+        const htr = document.createElement("tr");
+        ["لو وصل إلى", "نقاط البطولة", "نقاط التصنيف", "المركز"].forEach(function(h) {
+          const th = document.createElement("th");
+          th.textContent = h;
+          htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        (res.rows || []).forEach(function(r) {
+          const tr = document.createElement("tr");
+          const c1 = document.createElement("td");
+          c1.textContent = r.labelAr;
+          const c2 = document.createElement("td");
+          c2.textContent = r.addedPoints === null ? "—" : String(r.addedPoints);
+          const c3 = document.createElement("td");
+          c3.textContent = Number(r.projectedScore).toFixed(2);
+          if (r.scoreDelta > 0) c3.style.color = "var(--green)";
+          else if (r.scoreDelta < 0) c3.style.color = "var(--red)";
+          const c4 = document.createElement("td");
+          const dTxt = r.rankDelta > 0 ? " (▲" + r.rankDelta + ")" : r.rankDelta < 0 ? " (▼" + Math.abs(r.rankDelta) + ")" : "";
+          c4.textContent = "#" + r.projectedRank + dTxt;
+          c4.style.fontWeight = "700";
+          tr.appendChild(c1);
+          tr.appendChild(c2);
+          tr.appendChild(c3);
+          tr.appendChild(c4);
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+      })
+      .withFailureHandler(function(err) {
+        wrap.textContent = err.message || String(err);
+      })
+      .apiGetTargetRoundTable({
+        playerId: state.selectedPlayer.playerId,
+        categoryId: state.selectedPlayer.categoryId,
+        tournamentId: state.activeTournamentId,
+        tournamentClass: $("sim-class-select").value,
+      });
+  }
+
+  function renderSimHistogram(distribution, peakRank) {
+    const chart = $("sim-bars-chart");
+    chart.replaceChildren();
+    if (!distribution || typeof distribution !== "object") {
+      chart.classList.add("hidden");
+      return;
+    }
+    const keys = Object.keys(distribution)
+      .map(Number)
+      .sort(function(a, b) { return a - b; });
+    if (!keys.length) {
+      chart.classList.add("hidden");
+      return;
+    }
+    const maxVal = Math.max.apply(null, keys.map(function(k) { return distribution[k]; })) || 1;
+    keys.slice(0, 14).forEach(function(rk) {
+      const col = document.createElement("div");
+      col.className = "sim-bar-col";
+      const bar = document.createElement("div");
+      bar.className = "sim-bar" + (rk === Number(peakRank) ? " peak" : "");
+      bar.style.height = Math.max(6, Math.round((distribution[rk] / maxVal) * 70)) + "px";
+      bar.title = "المركز " + rk + ": " + distribution[rk] + " محاكاة";
+      const lbl = document.createElement("span");
+      lbl.className = "sim-bar-lbl";
+      lbl.textContent = String(rk);
+      col.appendChild(bar);
+      col.appendChild(lbl);
+      chart.appendChild(col);
+    });
+    chart.classList.remove("hidden");
+  }
+
+  function closePlayerModal() {
+    $("player-modal-backdrop").classList.remove("open");
+  }
+
+  function runWhatIfSimulation() {
+    if (!state.selectedPlayer) return;
+    const roundVal = $("sim-round-select").value;
+    const tournamentClass = $("sim-class-select").value;
+    const isMc = roundVal === "MONTE_CARLO";
+
+    $("btn-run-sim").disabled = true;
+    $("btn-run-sim").textContent = "جارٍ الحساب...";
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        $("btn-run-sim").disabled = false;
+        $("btn-run-sim").textContent = "▶ شغّل المحاكاة / احسب الترتيب";
+        if (!res || !res.ok) {
+          $("sim-result-box").classList.remove("hidden");
+          $("sim-result-title").textContent = "تعذر تشغيل المحاكاة";
+          $("sim-rank-big").textContent = "!";
+          $("sim-result-detail").textContent = (res && res.error) || "خطأ غير معروف";
+          return;
+        }
+        $("sim-result-box").classList.remove("hidden");
+        if (res.mode === "MONTE_CARLO") {
+          $("sim-result-title").textContent = "الترتيب الأرجح بعد المحاكاة (" + res.trials + " محاكاة)";
+          $("sim-rank-big").textContent = String(res.mostLikelyRank);
+          $("sim-result-detail").textContent =
+            "80% من المحاكاة بين " + res.interval80Low + " و " + res.interval80High +
+            " (الترتيب الحالي: " + res.currentRank + ")";
+          renderSimHistogram(res.distribution, res.mostLikelyRank);
+        } else {
+          $("sim-bars-chart").classList.add("hidden");
+          const catNote = res.isCrossCategorySim
+            ? " في فئة " + String(res.targetCategoryId || "").replace(/_/g, " ")
+            : "";
+          $("sim-result-title").textContent =
+            "الترتيب المتوقع" + catNote + " عند الوصول إلى " + res.roundCode + " (+" + res.addedPoints + " نقطة)";
+          $("sim-rank-big").textContent = String(res.projectedRank);
+          const sign = res.rankChange > 0 ? "+" : "";
+          $("sim-result-detail").textContent =
+            (res.crossCategoryNewEntry ? "دخول جديد للفئة الأعلى • " : "التغيير: " + sign + res.rankChange + " • ") +
+            "النقاط المتوقعة: " + Number(res.projectedScore || 0).toFixed(2) +
+            " (بدلاً من " + Number(res.currentScore || 0).toFixed(2) + ")";
+        }
+      })
+      .withFailureHandler(function(err) {
+        $("btn-run-sim").disabled = false;
+        $("btn-run-sim").textContent = "▶ شغّل المحاكاة / احسب الترتيب";
+        $("sim-result-box").classList.remove("hidden");
+        $("sim-rank-big").textContent = "!";
+        $("sim-result-detail").textContent = err.message || String(err);
+      })
+      .apiSimulatePlayerRank({
+        playerId: state.selectedPlayer.playerId,
+        categoryId: state.selectedPlayer.categoryId,
+        targetCategoryId: $("sim-target-cat") ? $("sim-target-cat").value : state.selectedPlayer.categoryId,
+        tournamentId: state.activeTournamentId,
+        tournamentClass: tournamentClass,
+        mode: isMc ? "MONTE_CARLO" : "DETERMINISTIC",
+        roundCode: isMc ? "" : roundVal,
+        trials: 1000,
+      });
+  }
+
+  function formatShortDate(val) {
+    if (!val) return "";
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const d = new Date(s);
+    if (isNaN(d.getTime())) return s;
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function renderAdminTournaments(tournaments) {
+    const body = $("admin-tournaments-body");
+    if (!body) return;
+    body.replaceChildren();
+    const sorted = (tournaments || []).slice().sort(function(a, b) {
+      const da = formatShortDate(a.start_date || a.planned_start_date || a.end_date || a.planned_end_date);
+      const db = formatShortDate(b.start_date || b.planned_start_date || b.end_date || b.planned_end_date);
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return db.localeCompare(da);
+      }
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+    sorted.forEach(function(t) {
+      const tr = document.createElement("tr");
+      const tdName = document.createElement("td");
+      tdName.className = "name-cell align-right";
+      tdName.textContent = t.name || t.tournament_id;
+      tr.appendChild(tdName);
+
+      const tdClass = document.createElement("td");
+      tdClass.className = "t-cell";
+      const clsBadge = document.createElement("span");
+      clsBadge.className = "badge badge-cat";
+      clsBadge.textContent = t.tournament_class || "UNCONFIRMED";
+      tdClass.appendChild(clsBadge);
+      tr.appendChild(tdClass);
+
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "t-cell";
+      const stBadge = document.createElement("span");
+      stBadge.className =
+        t.status === "ACTIVE" ? "badge badge-up" : "badge badge-same";
+      stBadge.textContent = t.status || "PLANNED";
+      tdStatus.appendChild(stBadge);
+      tr.appendChild(tdStatus);
+
+      const tdDates = document.createElement("td");
+      tdDates.className = "t-cell code-cell";
+      const sDate = formatShortDate(t.start_date || t.planned_start_date);
+      const eDate = formatShortDate(t.end_date || t.planned_end_date);
+      tdDates.textContent = sDate && eDate ? sDate + " → " + eDate : sDate || "—";
+      tr.appendChild(tdDates);
+
+      const tdAct = document.createElement("td");
+      tdAct.className = "t-cell";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm";
+      editBtn.textContent = "تعديل";
+      editBtn.addEventListener("click", function() {
+        $("trn-id").value = t.tournament_id || "";
+        $("trn-name").value = t.name || "";
+        $("trn-class").value = t.tournament_class || "UNCONFIRMED";
+        $("trn-status").value = t.status || "PLANNED";
+        $("trn-url").value = t.source_url || "";
+        $("trn-start").value = formatShortDate(t.start_date || t.planned_start_date);
+        $("trn-end").value = formatShortDate(t.end_date || t.planned_end_date);
+      });
+      tdAct.appendChild(editBtn);
+
+      const activeBtn = document.createElement("button");
+      activeBtn.type = "button";
+      activeBtn.className = "btn btn-sm";
+      activeBtn.style.marginInlineStart = "6px";
+      activeBtn.textContent =
+        state.activeTournamentId === t.tournament_id ? "✓ نشطة" : "تعيين نشطة";
+      activeBtn.addEventListener("click", function() {
+        state.activeTournamentId = t.tournament_id;
+        renderAdminTournaments(tournaments);
+        google.script.run
+          .withSuccessHandler(function() { loadLiveRankings(true); })
+          .withFailureHandler(function() { loadLiveRankings(true); })
+          .apiSetActiveTournament(t.tournament_id);
+      });
+      tdAct.appendChild(activeBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm";
+      delBtn.style.marginInlineStart = "6px";
+      delBtn.style.color = "var(--red)";
+      delBtn.style.borderColor = "var(--red-border)";
+      delBtn.textContent = "حذف";
+      delBtn.addEventListener("click", function() {
+        if (!confirm("هل تريد حذف البطولة: " + (t.name || t.tournament_id) + "؟")) return;
+        showStatus("admin-trn-status", "جارٍ حذف البطولة...");
+        google.script.run
+          .withSuccessHandler(function(res) {
+            showStatus("admin-trn-status", res);
+            google.script.run
+              .withSuccessHandler(function(b) {
+                if (b && b.ok) {
+                  state.bootstrap = b.data;
+                  renderAdminTournaments(b.data.tournaments);
+                }
+              })
+              .apiGetDashboardBootstrap();
+          })
+          .withFailureHandler(function(err) {
+            showStatus("admin-trn-status", err.message);
+          })
+          .apiDeleteTournament(t.tournament_id);
+      });
+      tdAct.appendChild(delBtn);
+
+      tr.appendChild(tdAct);
+      body.appendChild(tr);
+    });
+  }
+
+  // ===== تحديث ديناميكي: استعلام خفيف عن "نسخة" النتائج، ولا نحمّل الجدول إلا عند تغيّر فئتنا =====
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function updateFreshnessPill() {
+    const pill = $("last-sync-pill");
+    if (!pill) return;
+    const checked = fmtTime(state.liveCheckedAt);
+    const changed = fmtTime(state.liveAt);
+    if (checked) {
+      pill.textContent = "آخر فحص: " + checked + (changed ? " • آخر نتيجة: " + changed : "");
+      const stale = Date.now() - new Date(state.liveCheckedAt).getTime() > 6 * 60 * 1000;
+      pill.style.color = stale ? "var(--red)" : "";
+      pill.title = stale ? "المزامنة التلقائية متأخرة أكثر من 6 دقائق" : "المزامنة التلقائية تعمل";
+    }
+  }
+
+  function pollLiveVersion() {
+    if (state.polling || document.hidden) return;
+    const toggle = $("auto-refresh-toggle");
+    const liveTabVisible = !$("tab-live").classList.contains("hidden");
+    const modalOpen = $("player-modal-backdrop").classList.contains("open");
+    if (!toggle || !toggle.checked || !liveTabVisible || modalOpen) return;
+
+    state.polling = true;
+    google.script.run
+      .withSuccessHandler(function(res) {
+        state.polling = false;
+        if (!res || !res.ok) return;
+        state.liveCheckedAt = res.checkedAt || state.liveCheckedAt;
+        state.liveAt = res.at || state.liveAt;
+        updateFreshnessPill();
+        const cat = $("category-filter").value;
+        const stamp = cat ? (res.cats && res.cats[cat]) || 0 : res.v || 0;
+        if (state.liveStamp !== null && stamp !== state.liveStamp) {
+          // الكاش مُسخَّن من الخادم مسبقاً: لا bypassCache هنا إطلاقاً.
+          loadLiveRankings(false);
+        }
+      })
+      .withFailureHandler(function() { state.polling = false; })
+      .apiGetLiveVersion();
+  }
+
+  function startAutoRefresh() {
+    if (state.autoRefreshTimer) clearInterval(state.autoRefreshTimer);
+    // 15 ثانية + عشوائية بسيطة حتى لا يتزامن كل الزوار في نفس اللحظة
+    const jitter = Math.floor(Math.random() * 4000);
+    state.autoRefreshTimer = setInterval(pollLiveVersion, 15000 + jitter);
+    document.addEventListener("visibilitychange", function() {
+      if (!document.hidden) pollLiveVersion();
+    });
+  }
+
+  function showStatus(elId, obj) {
+    const el = $(elId);
+    el.classList.remove("hidden");
+    el.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+  }
+
+  function init() {
+    document.querySelectorAll(".tab-btn").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        setActiveTab(btn.getAttribute("data-tab"));
+      });
+    });
+
+    $("category-filter").addEventListener("change", function() { loadLiveRankings(false); });
+    $("club-filter").addEventListener("change", applyClientFiltersAndRender);
+    $("show-overage").addEventListener("change", applyClientFiltersAndRender);
+    $("refresh-btn").addEventListener("click", function() { loadLiveRankings(true); });
+    $("page-size").addEventListener("change", function() {
+      state.pageSize = Number($("page-size").value) || 100;
+      state.page = 1;
+      renderCurrentPage();
+    });
+    $("prev-page-btn").addEventListener("click", function() {
+      if (state.page > 1) { state.page--; renderCurrentPage(); }
+    });
+    $("next-page-btn").addEventListener("click", function() {
+      state.page++;
+      renderCurrentPage();
+    });
+    $("search-input").addEventListener("input", function() {
+      clearTimeout(state.debounceTimer);
+      state.debounceTimer = setTimeout(applyClientFiltersAndRender, 180);
+    });
+
+    $("modal-close-btn").addEventListener("click", closePlayerModal);
+    $("player-modal-backdrop").addEventListener("click", function(e) {
+      if (e.target === $("player-modal-backdrop")) closePlayerModal();
+    });
+    $("btn-run-sim").addEventListener("click", runWhatIfSimulation);
+    $("btn-load-target").addEventListener("click", loadTargetRoundTable);
+
+    // Dark / Light Theme toggle persisted in localStorage
+    const themeBtn = $("theme-toggle-btn");
+    const applyTheme = function(isLight) {
+      document.body.classList.toggle("light-theme", isLight);
+      if (themeBtn) themeBtn.textContent = isLight ? "🌙 الوضع الداكن" : "☀️ الوضع الفاتح";
+    };
+    try {
+      applyTheme(localStorage.getItem("esli_theme") === "light");
+    } catch (e) {}
+    if (themeBtn) {
+      themeBtn.addEventListener("click", function() {
+        const nextLight = !document.body.classList.contains("light-theme");
+        applyTheme(nextLight);
+        try { localStorage.setItem("esli_theme", nextLight ? "light" : "dark"); } catch (e) {}
+      });
+    }
+
+    $("btn-sync-official").addEventListener("click", function() {
+      showStatus("admin-sync-status", "جارٍ مزامنة شيت التصنيف الرسمي...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showStatus("admin-sync-status", res);
+          loadLiveRankings(true);
+        })
+        .withFailureHandler(function(err) { showStatus("admin-sync-status", err.message); })
+        .apiSyncOfficialSource();
+    });
+
+    $("btn-run-live-sync").addEventListener("click", function() {
+      showStatus("admin-sync-status", "جارٍ مزامنة نتائج المباريات وتحديث التصنيف المباشر...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showStatus("admin-sync-status", res);
+          loadLiveRankings(true);
+        })
+        .withFailureHandler(function(err) { showStatus("admin-sync-status", err.message); })
+        .apiRunLiveCollectorSync();
+    });
+
+    $("btn-publish-snapshot").addEventListener("click", function() {
+      const tid = state.activeTournamentId;
+      showStatus("admin-sync-status", "جارٍ حفظ لقطة التصنيف المباشر...");
+      google.script.run
+        .withSuccessHandler(function(res) { showStatus("admin-sync-status", res); })
+        .withFailureHandler(function(err) { showStatus("admin-sync-status", err.message); })
+        .apiPublishLiveSnapshot(tid, $("category-filter").value);
+    });
+
+    $("btn-import-csv").addEventListener("click", function() {
+      const csvText = $("csv-import-text").value;
+      const tid = state.activeTournamentId;
+      const classOverride = $("import-class-override").value;
+      showStatus("admin-import-status", "جارٍ استيراد النتائج وإعادة الحساب...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showStatus("admin-import-status", res);
+          loadLiveRankings(true);
+        })
+        .withFailureHandler(function(err) { showStatus("admin-import-status", err.message); })
+        .apiImportManualProgress({
+          tournamentId: tid,
+          csvText: csvText,
+          tournamentClassOverride: classOverride,
+          publishSnapshot: true,
+        });
+    });
+
+    function runTsPaste(dryRun) {
+      showStatus(
+        "admin-ts-paste-status",
+        dryRun ? "جارٍ معاينة مطابقة اللاعبين..." : "جارٍ اعتماد النتائج وتحديث الرانك..."
+      );
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showStatus("admin-ts-paste-status", res);
+          if (!dryRun && res && res.ok) loadLiveRankings(true);
+        })
+        .withFailureHandler(function(err) {
+          showStatus("admin-ts-paste-status", err.message);
+        })
+        .apiImportTournamentSoftwarePaste({
+          tournamentId: state.activeTournamentId,
+          categoryId: $("ts-paste-category").value,
+          roundCode: $("ts-paste-round").value,
+          tournamentClassOverride: $("ts-paste-class").value,
+          rawText: $("ts-paste-text").value,
+          dryRun: dryRun,
+        });
+    }
+
+    $("btn-ts-preview").addEventListener("click", function() { runTsPaste(true); });
+    $("btn-ts-import").addEventListener("click", function() { runTsPaste(false); });
+
+    $("btn-bridge-info").addEventListener("click", function() {
+      showStatus("bridge-status", "جارٍ تجهيز الـ Bookmarklet...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.ok) { showStatus("bridge-status", res); return; }
+          const box = $("bridge-bookmarklet");
+          box.classList.remove("hidden");
+          box.value = res.bookmarklet || "";
+          showStatus(
+            "bridge-status",
+            res.bookmarklet
+              ? "انسخ الكود أعلاه كرابط لمفضلة جديدة في متصفحك (Bookmark URL). " + res.note
+              : "تعذر قراءة رابط الـ Web App. انشر الـ Deployment أولاً. " + res.note
+          );
+        })
+        .withFailureHandler(function(err) { showStatus("bridge-status", err.message); })
+        .apiGetBridgeInfo();
+    });
+
+    $("btn-bridge-load").addEventListener("click", function() {
+      showStatus("bridge-status", "جارٍ تحميل آخر صفحة أُرسلت من المتصفح...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.ok) { showStatus("bridge-status", res); return; }
+          $("ts-paste-text").value = res.text;
+          showStatus(
+            "bridge-status",
+            "تم التحميل: " + res.title + "\n" + res.sourceUrl + "\n" + res.length + " حرف — " + res.receivedAt +
+            "\nاختر المرحلة والدور ثم اضغط «معاينة المطابقة قبل الحفظ»."
+          );
+        })
+        .withFailureHandler(function(err) { showStatus("bridge-status", err.message); })
+        .apiGetStagedBridgePage();
+    });
+
+    $("btn-clear-trn").addEventListener("click", function() {
+      $("trn-id").value = "";
+      $("trn-name").value = "";
+      $("trn-class").value = "CLUB_TIER_2";
+      $("trn-status").value = "ACTIVE";
+      $("trn-url").value = "";
+      $("trn-start").value = "";
+      $("trn-end").value = "";
+    });
+
+    $("btn-save-trn").addEventListener("click", function() {
+      const payload = {
+        tournament_id: $("trn-id").value.trim() || undefined,
+        name: $("trn-name").value.trim(),
+        tournament_class: $("trn-class").value,
+        status: $("trn-status").value,
+        source_url: $("trn-url").value.trim(),
+        start_date: $("trn-start").value.trim(),
+        end_date: $("trn-end").value.trim(),
+      };
+      if (!payload.name) {
+        showStatus("admin-trn-status", "يرجى إدخال اسم البطولة.");
+        return;
+      }
+      showStatus("admin-trn-status", "جارٍ حفظ البطولة...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showStatus("admin-trn-status", res);
+          if (res && res.ok && res.data) {
+            if (res.data.status === "ACTIVE") {
+              state.activeTournamentId = res.data.tournament_id;
+            }
+            google.script.run
+              .withSuccessHandler(function(b) {
+                if (b && b.ok) {
+                  state.bootstrap = b.data;
+                  renderAdminTournaments(b.data.tournaments);
+                }
+              })
+              .apiGetDashboardBootstrap();
+            loadLiveRankings(true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          showStatus("admin-trn-status", err.message);
+        })
+        .apiUpsertTournament(payload);
+    });
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || !res.ok) {
+          showTableError((res && res.error) || "فشل تهيئة البيانات.");
+          return;
+        }
+        const boot = res.data.bootstrap;
+        state.bootstrap = boot;
+        $("kpi-categories").textContent = String((boot.categories || []).length);
+        populateSelect(
+          $("category-filter"),
+          boot.categories,
+          "جميع المراحل",
+          function(c) { return c.category_id; },
+          function(c) { return (c.code || c.category_id) + (c.name_ar ? " — " + c.name_ar : ""); }
+        );
+        if ($("category-filter").querySelector('option[value="BS_U11"]')) {
+          $("category-filter").value = "BS_U11";
+        }
+        populateSelect(
+          $("club-filter"),
+          boot.clubs,
+          "جميع الأندية",
+          function(c) { return c.club_id; },
+          function(c) { return c.name_ar || c.name_en || c.club_id; }
+        );
+        if (boot.activeTournamentId) {
+          state.activeTournamentId = boot.activeTournamentId;
+        }
+        renderGoldPointsTable(boot.goldPoints);
+        renderAdminTournaments(boot.tournaments);
+        startAutoRefresh();
+        if (res.data.live && res.data.live.ok) {
+          applyLivePayload(res.data.live);
+        } else {
+          loadLiveRankings(false);
+        }
+      })
+      .withFailureHandler(function(err) {
+        showTableError(err.message || String(err));
+      })
+      .apiGetInitialView({ categoryId: "BS_U11" });
+  }
+
+  init();
+})();
+</script>

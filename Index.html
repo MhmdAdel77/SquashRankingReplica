@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <div class="flag-accent"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">ESLI</div>
+        <div>
+          <p class="eyebrow">EGYPTIAN SQUASH LIVE INTELLIGENCE</p>
+          <h1 id="app-title">منصة التصنيف المباشر للاتحاد المصري للإسكواش</h1>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="live-pill"><span class="live-dot"></span> تصنيف مباشر تقديري</span>
+        <button id="theme-toggle-btn" class="btn btn-sm" type="button">☀️ الوضع الفاتح</button>
+        <label class="version-pill" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="auto-refresh-toggle" type="checkbox" checked style="width:auto;margin:0;">
+          <span>تحديث تلقائي (60ث)</span>
+        </label>
+        <span id="last-sync-pill" class="version-pill">آخر تحديث: —</span>
+        <span class="version-pill">v<?= appVersion ?></span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-tabs" aria-label="الأقسام الرئيسية">
+    <button class="tab-btn active" data-tab="live" type="button">التصنيف المباشر (كل اللاعبين)</button>
+    <button class="tab-btn" data-tab="tournament" type="button">البطولة الحالية وجدول النقاط</button>
+    <button class="tab-btn" data-tab="admin" type="button">إدارة البطولة والاستيراد</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: LIVE RANKING (Matches Uploaded Screenshots) -->
+    <section id="tab-live">
+      <div class="live-banner">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;">
+            <span class="live-dot"></span>
+            <span id="banner-live-title">مباشر الآن — جاري رصد نتائج بطولة نادي سبورتنج 26-27</span>
+          </div>
+          <div id="banner-live-meta" style="font-size:12px;color:var(--muted);margin-top:3px;">
+            البطولة رقم 5 · أندية فئة A (دور 32 رئيسي = 170 نقطة) · 10 – 15 ديسمبر 2026
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-sm" href="https://www.tournamentsoftware.com/sport/draws.aspx?id=95411C4E-7723-4D2C-B166-77D0889EE8A7" target="_blank" rel="noopener">قرعة سبورتنج ↗</a>
+          <a class="btn btn-sm" href="https://www.tournamentsoftware.com/find.aspx?a=7&amp;q=9f8aaac7-8a9d-4511-83ec-a38b95fc2e2e" target="_blank" rel="noopener">كل بطولات الاتحاد ↗</a>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">اللاعبون المعروضون</div>
+          <div id="kpi-displayed" class="kpi-value cyan">—</div>
+          <div id="kpi-total-sub" class="kpi-sub">من إجمالي السجلات</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">المراحل السنية</div>
+          <div id="kpi-categories" class="kpi-value">14</div>
+          <div class="kpi-sub">BS / GS / MS / WS</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">لاعبون بنقاط مضافة</div>
+          <div id="kpi-active-pts" class="kpi-value gold">0</div>
+          <div class="kpi-sub">في البطولة المختارة</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">البطولة النشطة</div>
+          <div id="kpi-tournament-class" class="kpi-value" style="font-size:15px;">أندية فئة ثانية</div>
+          <div class="kpi-sub">
+            <a id="kpi-tournament-link" class="link-cyan" href="https://www.tournamentsoftware.com/tournament/95411C4E-7723-4D2C-B166-77D0889EE8A7" target="_blank" rel="noopener">فتح رابط البطولة ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <section class="card filters-card">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="category-filter">المرحلة السنية:</label>
+            <select id="category-filter">
+              <option value="">جميع المراحل</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="club-filter">النادي:</label>
+            <select id="club-filter">
+              <option value="">جميع الأندية</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="search-input">بحث عن لاعب أو كود:</label>
+            <input id="search-input" type="search" placeholder="اكتب اسم اللاعب أو الكود..." autocomplete="off">
+          </div>
+        </div>
+        <div class="filters-footer">
+          <label class="checkbox-label">
+            <input id="show-overage" type="checkbox">
+            <span>إظهار المتجاوزين للسن</span>
+          </label>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="displayed-count" class="count-label">جارٍ التحميل...</span>
+            <button id="refresh-btn" class="btn btn-sm" type="button">تحديث</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card table-card">
+        <div class="table-header">
+          <h2>جدول التصنيف المباشر — اضغط على أي لاعب لعرض تفاصيل الحساب ومحاكاة «ماذا لو؟»</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="page-size" style="width:auto;padding:6px 10px;font-size:12px;">
+              <option value="100">عرض 100 لاعب</option>
+              <option value="250">عرض 250 لاعب</option>
+              <option value="500">عرض 500 لاعب</option>
+              <option value="9999">عرض الكل</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="live-ranking-head">
+              <tr>
+                <th>الرانك الجديد</th>
+                <th>السابق</th>
+                <th>التغيير</th>
+                <th>كود اللاعب</th>
+                <th>اسم اللاعب</th>
+                <th>النادي</th>
+                <th>المرحلة</th>
+                <th>بطولة سبورتنج (مباشر)</th>
+              </tr>
+            </thead>
+            <tbody id="live-ranking-body">
+              <tr><td colspan="12" class="empty-cell">جارٍ تحميل بيانات التصنيف...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="pagination-bar" class="pagination-bar">
+          <span id="page-info" class="count-label">—</span>
+          <div style="display:flex;gap:8px;">
+            <button id="prev-page-btn" class="btn btn-sm" type="button">السابق</button>
+            <button id="next-page-btn" class="btn btn-sm" type="button">التالي</button>
+          </div>
+        </div>
+        <div class="legend-bar">
+          <span>▲ +N (نقاط): تقدم بسبب النقاط</span>
+          <span>▲ +N (سن): تقدم لخروج لاعب أعلى لتجاوز السن</span>
+          <span><s>300</s>: بطولة ملغاة (الأقل نقاطاً في قاعدة 5–8)</span>
+          <span><span class="live-dot" style="width:6px;height:6px;"></span> ما زال مستمراً في سبورتنج (نقاط مضمونة حتى الآن)</span>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 2: ACTIVE TOURNAMENT & OFFICIAL GOLD POINTS TABLE -->
+    <section id="tab-tournament" class="hidden">
+      <div class="card section-pad">
+        <h3>البطولة الحالية المسجلة</h3>
+        <p id="active-tournament-summary" style="color:var(--muted);font-size:13px;margin:6px 0 12px;">
+          بطولة نادي سبورتنج 26-27 — الرابط الرسمي:
+          <a class="link-cyan" href="https://www.tournamentsoftware.com/tournament/95411C4E-7723-4D2C-B166-77D0889EE8A7" target="_blank" rel="noopener">
+            صفحة البطولة ↗
+          </a>
+          &nbsp;|&nbsp;
+          <a class="link-cyan" href="https://www.tournamentsoftware.com/find.aspx?a=7&amp;q=9f8aaac7-8a9d-4511-83ec-a38b95fc2e2e" target="_blank" rel="noopener">
+            كل بطولات الاتحاد المصري ↗
+          </a>
+        </p>
+        <div class="warning-box">
+          <strong>ملاحظة هامة حسب لائحة الاتحاد (صفحة 17):</strong>
+          في <strong>أندية فئة أولى</strong> دور الـ 32 الرئيسي = <strong>170 نقطة</strong> (والتمهيدي = 125).
+          أما في <strong>أندية فئة ثانية</strong> دور الـ 32 الرئيسي = <strong>95 نقطة</strong> (ودور الـ 8 = 170 نقطة، ودور الـ 256 = 10 نقاط).
+          يمكنك اختيار فئة البطولة بدقة من شاشة الإدارة أو عند محاكاة «ماذا لو؟».
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-header">
+          <h2>جدول توزيع نقاط البطولات Gold (الرسمي — صفحة 17)</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الدور / المركز</th>
+                <th>النوع</th>
+                <th>بطولة الجمهورية</th>
+                <th>بطولة كأس مصر</th>
+                <th>بطولات المناطق</th>
+                <th>أندية فئة أولى</th>
+                <th>أندية فئة ثانية</th>
+              </tr>
+            </thead>
+            <tbody id="gold-points-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ADMINISTRATION & IMPORT -->
+    <section id="tab-admin" class="hidden">
+      <div class="card section-pad" style="margin-bottom:16px;">
+        <h3>إدارة البطولات وتحديد فئة كل بطولة</h3>
+        <p style="color:var(--muted);font-size:12px;margin-top:0;">
+          يمكنك إضافة أي بطولة جديدة أو تعديل فئة بطولة قائمة (أندية فئة أولى / أندية فئة ثانية / مناطق / كأس مصر / جمهورية) وتعيين البطولة النشطة للتصنيف المباشر.
+          &nbsp;—&nbsp;
+          <a class="link-cyan" href="https://www.tournamentsoftware.com/find.aspx?a=7&amp;q=9f8aaac7-8a9d-4511-83ec-a38b95fc2e2e" target="_blank" rel="noopener">
+            فتح صفحة كل بطولات الاتحاد المصري على TournamentSoftware ↗
+          </a>
+        </p>
+        <div class="filters-grid" style="margin-bottom:10px;">
+          <div class="field">
+            <label for="trn-name">اسم البطولة:</label>
+            <input id="trn-name" type="text" placeholder="مثال: بطولة نادي سبورتنج 26-27">
+          </div>
+          <div class="field">
+            <label for="trn-class">فئة البطولة (جدول Gold):</label>
+            <select id="trn-class">
+              <option value="CLUB_TIER_2">أندية فئة ثانية (CLUB_TIER_2 — 32 رئيسي = 95 / دور 8 = 170)</option>
+              <option value="CLUB_TIER_1">أندية فئة أولى (CLUB_TIER_1 — 32 رئيسي = 170)</option>
+              <option value="REGIONS">بطولات المناطق (REGIONS — 32 رئيسي = 300)</option>
+              <option value="EGYPT_CUP">بطولة كأس مصر (EGYPT_CUP — 32 رئيسي = 400)</option>
+              <option value="REPUBLIC">بطولة الجمهورية (REPUBLIC — 32 رئيسي = 535)</option>
+              <option value="UNCONFIRMED">غير مؤكدة (UNCONFIRMED)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="trn-status">الحالة:</label>
+            <select id="trn-status">
+              <option value="ACTIVE">جارية حالياً (ACTIVE)</option>
+              <option value="PLANNED">مخططة (PLANNED)</option>
+              <option value="COMPLETED">منتهية (COMPLETED)</option>
+              <option value="POSTPONED">مؤجلة (POSTPONED)</option>
+              <option value="CANCELLED">ملغاة (CANCELLED)</option>
+            </select>
+          </div>
+        </div>
+        <div class="filters-grid" style="margin-bottom:10px;">
+          <div class="field">
+            <label for="trn-url">رابط البطولة (TournamentSoftware / Squore):</label>
+            <input id="trn-url" type="text" dir="ltr" placeholder="https://www.tournamentsoftware.com/tournament/...">
+          </div>
+          <div class="field">
+            <label for="trn-start">تاريخ البداية:</label>
+            <input id="trn-start" type="text" dir="ltr" placeholder="2026-12-10">
+          </div>
+          <div class="field">
+            <label for="trn-end">تاريخ النهاية:</label>
+            <input id="trn-end" type="text" dir="ltr" placeholder="2026-12-15">
+          </div>
+        </div>
+        <input id="trn-id" type="hidden" value="">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <button id="btn-save-trn" class="btn btn-primary" type="button">حفظ البطولة</button>
+          <button id="btn-clear-trn" class="btn" type="button">بطولة جديدة</button>
+        </div>
+        <div id="admin-trn-status" class="status-msg hidden"></div>
+
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr>
+                <th class="align-right">اسم البطولة</th>
+                <th>الفئة</th>
+                <th>الحالة</th>
+                <th>التواريخ</th>
+                <th>إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tournaments-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="admin-grid">
+        <div class="card section-pad">
+          <h3>مزامنة البيانات</h3>
+          <p style="color:var(--muted);font-size:12px;">
+            المصدر الرسمي للتصنيف (ملف rank) للقراءة فقط. جميع التحديثات تحفظ في قاعدة بيانات التطبيق المنفصلة.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
+            <button id="btn-run-live-sync" class="btn btn-primary" type="button">مزامنة نتائج المباريات الآن</button>
+            <button id="btn-sync-official" class="btn" type="button">مزامنة شيت التصنيف الرسمي</button>
+            <button id="btn-publish-snapshot" class="btn" type="button">حفظ لقطة التصنيف المباشر</button>
+          </div>
+          <div id="admin-sync-status" class="status-msg hidden"></div>
+        </div>
+
+        <div class="card section-pad">
+          <h3>استيراد نتائج / أدوار اللاعبين (CSV)</h3>
+          <p style="color:var(--muted);font-size:12px;">
+            أدخل صفوف بصيغة CSV: <code>player_code,category_id,round_code,player_status</code>
+            (مثال الأدوار: <code>MD_R32</code>, <code>PRELIM_R32</code>, <code>R16</code>, <code>QF</code>, <code>FIRST</code>).
+          </p>
+          <div class="field" style="margin-bottom:10px;">
+            <label for="import-class-override">فئة البطولة لتطبيق جدول النقاط:</label>
+            <select id="import-class-override">
+              <option value="CLUB_TIER_1" selected>أندية فئة أولى (CLUB_TIER_1 — 32 رئيسي = 170)</option>
+              <option value="CLUB_TIER_2">أندية فئة ثانية (CLUB_TIER_2 — 32 رئيسي = 95 / دور 8 = 170)</option>
+              <option value="REGIONS">بطولات المناطق (REGIONS)</option>
+              <option value="EGYPT_CUP">بطولة كأس مصر (EGYPT_CUP)</option>
+              <option value="REPUBLIC">بطولة الجمهورية (REPUBLIC)</option>
+            </select>
+          </div>
+          <textarea id="csv-import-text" rows="5" placeholder="player_code,category_id,round_code,player_status&#10;11850,BS_U11,MD_R32,ACTIVE&#10;8842,BS_U11,R16,ACTIVE"></textarea>
+          <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+            <button id="btn-import-csv" class="btn btn-primary" type="button">استيراد وإعادة حساب الترتيب</button>
+          </div>
+          <div id="admin-import-status" class="status-msg hidden"></div>
+        </div>
+      </div>
+
+      <div class="card section-pad" style="margin-top:16px;">
+        <h3>استيراد ذكي من صفحة TournamentSoftware (نسخ ولصق مباشر)</h3>
+        <p style="color:var(--muted);font-size:12px;">
+          افتح صفحة المباريات في متصفحك (مثل <a class="link-cyan" href="https://www.tournamentsoftware.com/tournament/95411c4e-7723-4d2c-b166-77d0889ee8a7/matches/20261212" target="_blank" rel="noopener">مباريات البطولة ↗</a>)، انسخ النتائج أو اكتبها بصيغة <code>BS_U11 | PRELIM_R32 | اسم الفائز | اسم الخاسر | 3-1</code> وسيقوم النظام تلقائياً بمطابقة اللاعبين وترقية الفائز للدور التالي واحتساب نقاط الخاسر!
+        </p>
+        <div class="filters-grid" style="margin-bottom:10px;">
+          <div class="field">
+            <label for="ts-paste-category">المرحلة الافتراضية:</label>
+            <select id="ts-paste-category">
+              <option value="BS_U11">BS U11</option>
+              <option value="BS_U13">BS U13</option>
+              <option value="BS_U15">BS U15</option>
+              <option value="BS_U17">BS U17</option>
+              <option value="BS_U19">BS U19</option>
+              <option value="BS_U23">BS U23</option>
+              <option value="MS">MS</option>
+              <option value="GS_U11">GS U11</option>
+              <option value="GS_U13">GS U13</option>
+              <option value="GS_U15">GS U15</option>
+              <option value="GS_U17">GS U17</option>
+              <option value="GS_U19">GS U19</option>
+              <option value="GS_U23">GS U23</option>
+              <option value="WS">WS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ts-paste-round">الدور الذي لُعبت فيه المباراة:</label>
+            <select id="ts-paste-round">
+              <option value="R256">دور 256 (الفائز يصعد لـ 128)</option>
+              <option value="R128">دور 128 (الفائز يصعد لـ 64)</option>
+              <option value="R64">دور 64 (الفائز يصعد لـ 32 تمهيدي)</option>
+              <option value="PRELIM_R32" selected>دور 32 تمهيدي (الفائز يصعد لـ 32 رئيسي)</option>
+              <option value="MD_R32">دور 32 رئيسي (الفائز يصعد لـ 16)</option>
+              <option value="R16">دور 16 (الفائز يصعد لـ دور 8)</option>
+              <option value="QF">دور 8 (الفائز يصعد لنصف النهائي)</option>
+              <option value="SF">نصف النهائي</option>
+              <option value="FINAL">النهائي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ts-paste-class">فئة البطولة:</label>
+            <select id="ts-paste-class">
+              <option value="CLUB_TIER_1" selected>أندية فئة أولى — سبورتنج/المعادي (CLUB_TIER_1)</option>
+              <option value="CLUB_TIER_2">أندية فئة ثانية — الصيد/كلوب 1 (CLUB_TIER_2)</option>
+              <option value="REGIONS">بطولات المناطق (REGIONS)</option>
+              <option value="EGYPT_CUP">بطولة كأس مصر (EGYPT_CUP)</option>
+              <option value="REPUBLIC">بطولة الجمهورية (REPUBLIC)</option>
+            </select>
+          </div>
+        </div>
+        <textarea id="ts-paste-text" rows="5" placeholder="الصق نص المباريات من TournamentSoftware هنا، أو بصيغة:&#10;BS_U11 | PRELIM_R32 | عيسي محمد عيسي | سيف تامر ابراهيم | 11-5 11-7 11-4"></textarea>
+        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="btn-bridge-info" class="btn" type="button">① إعداد زر المتصفح (Bookmarklet)</button>
+          <button id="btn-bridge-load" class="btn" type="button">② تحميل الصفحة المُرسلة من المتصفح</button>
+        </div>
+        <textarea id="bridge-bookmarklet" rows="3" dir="ltr" class="hidden" readonly style="margin-top:8px;font-family:Consolas,monospace;font-size:11px;"></textarea>
+        <div id="bridge-status" class="status-msg hidden"></div>
+        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="btn-ts-preview" class="btn" type="button">معاينة المطابقة قبل الحفظ</button>
+          <button id="btn-ts-import" class="btn btn-primary" type="button">اعتماد النتائج وتحديث الرانك فوراً</button>
+        </div>
+        <div id="admin-ts-paste-status" class="status-msg hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PLAYER PROFILE & WHAT-IF SIMULATOR MODAL -->
+  <div id="player-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <p id="modal-player-meta" class="eyebrow">—</p>
+          <h2 id="modal-player-name" style="margin:4px 0 0;font-size:19px;">—</h2>
+          <p id="modal-player-club" style="margin:3px 0 0;color:var(--muted);font-size:13px;">—</p>
+        </div>
+        <button id="modal-close-btn" class="modal-close" type="button" aria-label="إغلاق">×</button>
+      </div>
+
+      <div class="formula-box">
+        <ul id="modal-history-list" class="history-list"></ul>
+        <div id="modal-tournament-count" style="font-size:13px;color:var(--muted);">بطولات شارك فيها: —</div>
+        <div id="modal-formula-line" class="formula-total">المعدل: — + السلوك — = —</div>
+      </div>
+
+      <div id="modal-planned-box" class="formula-box">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">📅 البطولات القادمة وأهلية السن (حسب فترة كل بطولة)</div>
+        <ul id="modal-planned-list" class="history-list" style="margin-bottom:0;"></ul>
+      </div>
+
+      <div class="formula-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:14px;">🎯 محتاج توصل لفين في البطولة الجاية؟</h3>
+          <button id="btn-load-target" class="btn btn-sm" type="button">احسب جدول الأدوار</button>
+        </div>
+        <div id="target-table-wrap" class="hidden"></div>
+      </div>
+
+      <h3 style="margin:0 0 10px;font-size:16px;">🔮 ماذا لو؟ توقع ترتيبك</h3>
+      <div class="warning-box">
+        ⚠️ <strong>تنبيه:</strong> هذه النتائج تقديرية وليست رسمية. تعتمد المحاكاة على الاحتمالات، والمفاجآت واردة في المباريات الحقيقية؛ فصاحب الترتيب الأعلى فاز في 75% فقط من المباريات، وقد تأتي نتيجة البطولة الفعلية مختلفة. التصنيف الرسمي يصدر عن الاتحاد المصري للإسكواش.
+      </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label for="sim-target-cat">الفئة المستهدفة للمحاكاة (تظبيط الرانك قبل الصعود):</label>
+        <select id="sim-target-cat"></select>
+      </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label for="sim-class-select">فئة البطولة:</label>
+        <select id="sim-class-select">
+          <option value="CLUB_TIER_2">أندية فئة ثانية (البطولة الحالية)</option>
+          <option value="CLUB_TIER_1">أندية فئة أولى</option>
+          <option value="REGIONS">بطولات المناطق</option>
+          <option value="EGYPT_CUP">بطولة كأس مصر</option>
+          <option value="REPUBLIC">بطولة الجمهورية</option>
+        </select>
+      </div>
+
+      <div class="field" style="margin-bottom:12px;">
+        <label for="sim-round-select">اختر الدور المتوقع أو المحاكاة:</label>
+        <select id="sim-round-select">
+          <option value="MONTE_CARLO">🎲 حسب مستواي (تقدير 1,000 محاكاة)</option>
+          <option value="FIRST">المركز الأول</option>
+          <option value="SECOND">المركز الثاني</option>
+          <option value="THIRD">المركز الثالث</option>
+          <option value="FOURTH">المركز الرابع</option>
+          <option value="QF">دور 8 (ربع النهائي)</option>
+          <option value="R16">دور 16</option>
+          <option value="MD_R32">دور 32 رئيسي</option>
+          <option value="PRELIM_R32">دور 32 تمهيدي</option>
+          <option value="R64">دور 64</option>
+          <option value="R128">دور 128</option>
+          <option value="R256">دور 256</option>
+        </select>
+      </div>
+
+      <button id="btn-run-sim" class="btn btn-primary" style="width:100%;" type="button">▶ شغّل المحاكاة / احسب الترتيب</button>
+
+      <div id="sim-result-box" class="sim-result-box hidden">
+        <div id="sim-result-title" style="font-size:13px;color:var(--muted);">الترتيب الأرجح</div>
+        <div id="sim-rank-big" class="sim-rank-big">—</div>
+        <div id="sim-result-detail" style="font-size:13px;color:var(--text);">—</div>
+        <div id="sim-bars-chart" class="sim-bars hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <?!= include('JavaScript'); ?>
+</body>
+</html>

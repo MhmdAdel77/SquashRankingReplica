@@ -1,0 +1,42 @@
+{
+  "scriptId": "1YU9fWu8LYc3OtadGUkFX6wgTTllCdVzt8t-FgjiBf7mWKAjmCWUPDgsu",
+  "rootDir": "",
+  "scriptExtensions": [
+    ".js",
+    ".gs"
+  ],
+  "htmlExtensions": [
+    ".html"
+  ],
+  "jsonExtensions": [
+    ".json"
+  ],
+  "filePushOrder": [
+    "Config.gs",
+    "SecurityService.gs",
+    "Database.gs",
+    "Migrations.gs",
+    "SeedService.gs",
+    "SourceDataService.gs",
+    "AgeEligibilityService.gs",
+    "TournamentPointsService.gs",
+    "RankingRulesEngine.gs",
+    "DrawProgressionEngine.gs",
+    "TournamentAdapters.gs",
+    "TSFetcher.gs",
+    "LiveRankingEngine.gs",
+    "BrowserBridge.gs",
+    "LiveSyncCollector.gs",
+    "SourceSyncService.gs",
+    "CategoryService.gs",
+    "PlayerService.gs",
+    "RankingService.gs",
+    "SearchService.gs",
+    "LiveVersion.gs",
+    "ApiService.gs",
+    "Code.gs",
+    "SourceTest.gs",
+    "TestSuite.gs"
+  ],
+  "skipSubdirectories": true
+}

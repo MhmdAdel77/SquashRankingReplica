@@ -1,0 +1,11 @@
+*.md
+.git/**
+node_modules/**
+.vscode/**
+tests-local/**
+files/**
+collector/**
+.github/**
+.gitignore
+package.json
+package-lock.json

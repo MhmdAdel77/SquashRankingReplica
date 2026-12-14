@@ -1,0 +1,7 @@
+node_modules/
+collector/node_modules/
+collector/config.json
+collector/.state/
+collector/logs/
+.clasprc.json
+tests-local/

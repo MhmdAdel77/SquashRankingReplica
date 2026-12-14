@@ -1,0 +1,14 @@
+{
+  "name": "esli-playwright-collector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dedicated Playwright browser collector for ESLI — handles standard GDPR cookie consent in an isolated browser context, extracts public TournamentSoftware match results, and pushes verified batches to the ESLI Google Apps Script Web App.",
+  "scripts": {
+    "test:extract": "node index.js --test",
+    "sync:once": "node index.js --sync",
+    "sync:watch": "node index.js --watch"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
