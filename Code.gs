@@ -127,6 +127,14 @@ function syncFeedInboxNow() {
   return res;
 }
 
+/** Sets a secret Admin PIN in Script Properties to authorize Admin tab actions on public Web Apps. */
+function setAdminPin(pin) {
+  const clean = String(pin || "").trim();
+  if (clean.length < 4) throw new Error("Admin PIN must be at least 4 characters.");
+  PropertiesService.getScriptProperties().setProperty("ADMIN_PIN", clean);
+  return { ok: true, message: "ADMIN_PIN updated in Script Properties." };
+}
+
 /**
  * Installs an idempotent time-driven trigger to periodically sync active tournament data
  * and refresh provisional rankings (defaults to every 15 minutes).

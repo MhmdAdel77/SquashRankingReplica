@@ -199,9 +199,10 @@ function apiGetTargetRoundTable(params) {
   }
 }
 
-function apiUpsertTournament(payload) {
+function apiUpsertTournament(payload, adminPin) {
   try {
-    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiUpsertTournament");
+    const pin = adminPin || (payload && payload.adminPin);
+    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiUpsertTournament", pin);
     const saved = TournamentService.upsertTournament(payload || {}, user.email);
     return { ok: true, data: saved };
   } catch (error) {
@@ -210,9 +211,9 @@ function apiUpsertTournament(payload) {
   }
 }
 
-function apiDeleteTournament(tournamentId) {
+function apiDeleteTournament(tournamentId, adminPin) {
   try {
-    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiDeleteTournament");
+    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiDeleteTournament", adminPin);
     return TournamentService.deleteTournament(tournamentId, user.email);
   } catch (error) {
     console.error(error);
@@ -220,9 +221,9 @@ function apiDeleteTournament(tournamentId) {
   }
 }
 
-function apiResetTournamentProgress(tournamentId) {
+function apiResetTournamentProgress(tournamentId, adminPin) {
   try {
-    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiResetTournamentProgress");
+    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiResetTournamentProgress", adminPin);
     return TournamentService.resetTournamentProgress(tournamentId, user.email);
   } catch (error) {
     console.error(error);
@@ -230,9 +231,9 @@ function apiResetTournamentProgress(tournamentId) {
   }
 }
 
-function apiRunLiveCollectorSync() {
+function apiRunLiveCollectorSync(adminPin) {
   try {
-    SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiRunLiveCollectorSync");
+    SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiRunLiveCollectorSync", adminPin);
     return LiveSyncCollector.runScheduledSync();
   } catch (error) {
     console.error(error);
@@ -260,9 +261,9 @@ function apiGetStagedBridgePage() {
   }
 }
 
-function apiSetActiveTournament(tournamentId) {
+function apiSetActiveTournament(tournamentId, adminPin) {
   try {
-    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiSetActiveTournament");
+    const user = SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiSetActiveTournament", adminPin);
     return TournamentService.setActiveTournament(tournamentId, user.email);
   } catch (error) {
     console.error(error);
@@ -356,9 +357,9 @@ function apiImportManualProgress(payload) {
   }
 }
 
-function apiPublishLiveSnapshot(tournamentId, categoryId) {
+function apiPublishLiveSnapshot(tournamentId, categoryId, adminPin) {
   try {
-    SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiPublishLiveSnapshot");
+    SecurityService.requireRole(APP.ROLES.DATA_OPERATOR, "apiPublishLiveSnapshot", adminPin);
     return LiveRankingEngine.recalculateAndPublishSnapshot(tournamentId, categoryId || "");
   } catch (error) {
     console.error(error);
@@ -366,9 +367,9 @@ function apiPublishLiveSnapshot(tournamentId, categoryId) {
   }
 }
 
-function apiSyncOfficialSource() {
+function apiSyncOfficialSource(adminPin) {
   try {
-    SecurityService.requireRole(APP.ROLES.ADMIN, "apiSyncOfficialSource");
+    SecurityService.requireRole(APP.ROLES.ADMIN, "apiSyncOfficialSource", adminPin);
     return SourceSyncService.syncOfficialSource({});
   } catch (error) {
     console.error(error);

@@ -19,7 +19,7 @@ const AgeEligibilityService = {
     const raw = String(categoryOrAgeGroup || "").trim().toUpperCase();
     if (!raw) return "";
     if (raw === "MS" || raw === "WS" || raw === "SENIOR") return "SENIOR";
-    const match = raw.match(/\b(U11|U13|U15|U17|U19|U23)\b/);
+    const match = raw.match(/(?:^|[\s_-])(U11|U13|U15|U17|U19|U23)(?:$|[\s_-])/);
     return match ? match[1] : "";
   },
 

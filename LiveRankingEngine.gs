@@ -105,7 +105,14 @@ const LiveRankingEngine = {
     const configuredAgeRef = AgeEligibilityService.getSeasonAgeReferenceDate(seasonId);
     const effectiveAgeRefDate = configuredAgeRef || this.todayCairoIso_();
 
-    const pcrRows = Database.records(APP.SHEETS.PLAYER_CATEGORY_RANKINGS, { useCache: true }).filter(
+    const allPcrRows = Database.records(APP.SHEETS.PLAYER_CATEGORY_RANKINGS, { useCache: true });
+    const conductByPlayerId = {};
+    allPcrRows.forEach(function(row) {
+      if (row.player_id && row.conduct_points !== "" && row.conduct_points !== null && row.conduct_points !== undefined) {
+        conductByPlayerId[String(row.player_id)] = Number(row.conduct_points);
+      }
+    });
+    const pcrRows = allPcrRows.filter(
       function(row) {
         if (seasonId && row.season_id && String(row.season_id) !== String(seasonId)) return false;
         if (categoryFilter && String(row.category_id) !== categoryFilter) return false;
@@ -144,10 +151,44 @@ const LiveRankingEngine = {
 
     // Group ranking records by category so each category is ranked independently
     const byCategory = {};
+    const existingCatPlayerKeys = {};
     pcrRows.forEach(function(row) {
       const catId = String(row.category_id);
       if (!byCategory[catId]) byCategory[catId] = [];
       byCategory[catId].push(row);
+      existingCatPlayerKeys[catId + "::" + String(row.player_id)] = true;
+    });
+
+    // Include players competing in this category for the FIRST time (e.g. U11 player entering U13)
+    const addNewCategoryEntryIfMissing = function(progRow) {
+      if (!progRow || !progRow.category_id || !progRow.player_id) return;
+      const catId = String(progRow.category_id).trim();
+      if (categoryFilter && catId !== categoryFilter) return;
+      const pid = String(progRow.player_id).trim();
+      const key = catId + "::" + pid;
+      if (existingCatPlayerKeys[key]) return;
+      existingCatPlayerKeys[key] = true;
+      const baseConduct =
+        conductByPlayerId[pid] !== undefined ? conductByPlayerId[pid] : 500;
+      if (!byCategory[catId]) byCategory[catId] = [];
+      byCategory[catId].push({
+        ranking_record_id: "NEW_" + catId + "_" + pid,
+        season_id: seasonId,
+        category_id: catId,
+        player_id: pid,
+        official_rank: "",
+        total_points: baseConduct,
+        average_points: 0,
+        conduct_points: baseConduct,
+        tournament_count: 0,
+        events_json: "[]",
+        isNewCategoryEntry: true,
+      });
+    };
+
+    progressRows.forEach(addNewCategoryEntryIfMissing);
+    Object.keys(maadiProgressByKey).forEach(function(k) {
+      addNewCategoryEntryIfMissing(maadiProgressByKey[k]);
     });
 
     const allRankedRows = [];
@@ -206,7 +247,9 @@ const LiveRankingEngine = {
 
         // If no provisional event is active, use official_points from sheet as exact baseline
         const officialScore =
-          rec.official_points !== "" && rec.official_points !== null
+          rec.official_points !== "" &&
+          rec.official_points !== null &&
+          rec.official_points !== undefined
             ? Number(rec.official_points)
             : evalRes.official.finalRankingScore;
         const provisionalScore = provisionalEvent
@@ -254,7 +297,7 @@ const LiveRankingEngine = {
           conductPoints: conductPoints,
           tournamentCount: provisionalEvent
             ? evalRes.provisional.eligibleTournamentCount
-            : Number(rec.tournament_count || historical.length),
+            : evalRes.official.eligibleTournamentCount,
           addedPoints: progress && progress.provisional_points !== "" ? Number(progress.provisional_points) : null,
           roundReached: progress ? progress.last_completed_round || "" : "",
           tournamentStatus: progress ? progress.current_status || "" : "",
@@ -262,6 +305,7 @@ const LiveRankingEngine = {
           maadiRound: maadiProgress ? maadiProgress.last_completed_round || "" : "",
           droppedTournamentIds: droppedTournamentIds,
           isProvisional: Boolean(provisionalEvent),
+          isNewCategoryEntry: Boolean(rec.isNewCategoryEntry),
           isOverAge: isOverAge,
           historicalEvents: historical,
         };
@@ -533,8 +577,28 @@ const LiveRankingEngine = {
         throw new Error(ptsRes.warnings.join("; ") || "Unable to compute points for round.");
       }
 
+      const targetBaseEvents = (target.historicalEvents || []).slice();
+      if (!crossCategoryNewEntry) {
+        if (target.maadiPoints !== null && target.maadiPoints !== undefined) {
+          targetBaseEvents.push({
+            tournamentId: "CAL_2026_MAADI_CLUB",
+            name: "بطولة نادي المعادي 26-27",
+            points: target.maadiPoints,
+            countsTowardRanking: true,
+          });
+        }
+        if (target.addedPoints !== null && target.addedPoints !== undefined) {
+          targetBaseEvents.push({
+            tournamentId: params.tournamentId || this.DEFAULT_ACTIVE_TOURNAMENT_ID,
+            name: "البطولة الحالية",
+            points: target.addedPoints,
+            countsTowardRanking: true,
+          });
+        }
+      }
+
       const simCalc = RankingRulesEngine.calculateWithProvisionalTournament({
-        historicalTournaments: target.historicalEvents,
+        historicalTournaments: targetBaseEvents,
         provisionalTournament: {
           tournamentId: "WHATIF_EVENT",
           name: "What-If Simulation",
@@ -752,6 +816,14 @@ const LiveRankingEngine = {
         addedPoints = ptsRes.points !== null ? ptsRes.points : 0;
 
         const baseEvents = (target.historicalEvents || []).slice();
+        if (target.maadiPoints !== null && target.maadiPoints !== undefined) {
+          baseEvents.push({
+            tournamentId: "CAL_2026_MAADI_CLUB",
+            name: "بطولة نادي المعادي 26-27",
+            points: target.maadiPoints,
+            countsTowardRanking: true,
+          });
+        }
         if (target.addedPoints !== null && target.addedPoints !== undefined) {
           baseEvents.push({
             tournamentId: tournamentId,
@@ -804,10 +876,240 @@ const LiveRankingEngine = {
     };
   },
 
+  MUTUALLY_EXCLUSIVE_PAIRS: Object.freeze({
+    TS_95411C4E_7723_4D2C_B166_77D0889EE8A7: {
+      partnerId: "CAL_2026_MAADI_CLUB",
+      partnerNameAr: "بطولة نادي المعادي 26-27",
+    },
+    CAL_2026_MAADI_CLUB: {
+      partnerId: "TS_95411C4E_7723_4D2C_B166_77D0889EE8A7",
+      partnerNameAr: "بطولة نادي سبورتنج 26-27",
+    },
+    CAL_2026_GEZIRA_CLUB: {
+      partnerId: "CAL_2026_ZOHOUR_CLUB",
+      partnerNameAr: "بطولة نادي الزهور 26-27",
+    },
+    CAL_2026_ZOHOUR_CLUB: {
+      partnerId: "CAL_2026_GEZIRA_CLUB",
+      partnerNameAr: "بطولة نادي الجزيرة 26-27",
+    },
+  }),
+
+  /**
+   * Computes smart tournament participation advice for a player:
+   * - Blocks mutually exclusive partner tournaments already played (e.g. Maadi -> Sporting).
+   * - Flags mandatory move-up when birthday falls before/during the tournament.
+   * - Differentiates players aging out soon (<=3 eligible tournaments left: trophy/cup chance
+   *   in current age group vs early points prep in next age group) from full-season players
+   *   protecting their current ranking average.
+   */
+  computeTournamentSmartAdvice: function(params) {
+    params = params || {};
+    const eligibleInCurrent = params.eligibleInCurrentCategory;
+    const currentCategoryId = String(params.currentCategoryId || "").trim().toUpperCase();
+    const nextOlderCategoryId = String(params.nextOlderCategoryId || "").trim().toUpperCase();
+    const tournamentClass = String(params.tournamentClass || "CLUB_TIER_2").trim().toUpperCase();
+    const historicalEvents = Array.isArray(params.historicalEvents) ? params.historicalEvents : [];
+    const conductPoints = Number(params.conductPoints || 0);
+    const rules = params.rules || RankingRulesEngine.getDefaultRules();
+    const remainingEligibleInCurrent =
+      params.remainingEligibleInCurrent !== undefined && params.remainingEligibleInCurrent !== null
+        ? Number(params.remainingEligibleInCurrent)
+        : 99;
+    const willAgeOutThisSeason = Boolean(params.willAgeOutThisSeason);
+    const tournamentsUntilMoveUp =
+      params.tournamentsUntilMoveUp !== undefined && params.tournamentsUntilMoveUp !== null
+        ? Number(params.tournamentsUntilMoveUp)
+        : remainingEligibleInCurrent;
+    const exclusivePlayedName = String(params.exclusivePlayedName || "").trim();
+
+    const curLabel = currentCategoryId.replace(/_/g, " ");
+    const nextLabel = (params.recommendedCategoryId || nextOlderCategoryId || currentCategoryId).replace(/_/g, " ");
+
+    if (exclusivePlayedName) {
+      return {
+        strategy: "BLOCKED_EXCLUSIVE",
+        recommendedCategoryId: currentCategoryId,
+        minRoundToImprove: null,
+        minRoundLabelAr: "",
+        minPointsToImprove: null,
+        adviceAr:
+          "🚫 غير مسموح بالاشتراك (تم الاشتراك في " +
+          exclusivePlayedName +
+          " — لا يجوز الجمع بين البطولتين)",
+      };
+    }
+
+    if (eligibleInCurrent === false) {
+      return {
+        strategy: "MUST_MOVE_UP",
+        recommendedCategoryId: params.recommendedCategoryId || nextOlderCategoryId || currentCategoryId,
+        minRoundToImprove: null,
+        minRoundLabelAr: "",
+        minPointsToImprove: null,
+        adviceAr: "⚠️ إلزامي الصعود إلى " + nextLabel + " (يكمل السن قبل/أثناء البطولة)",
+      };
+    }
+
+    const baseCalc = RankingRulesEngine.calculateScore({
+      tournaments: historicalEvents,
+      conductPoints: conductPoints,
+      rules: rules,
+    });
+    const currentCount = baseCalc.eligibleTournamentCount;
+    const currentAvg = baseCalc.averagePoints;
+
+    const roundOrder = [
+      { code: "R256", label: "دور 256" },
+      { code: "R128", label: "دور 128" },
+      { code: "R64", label: "دور 64" },
+      { code: "PRELIM_R32", label: "32 تمهيدي" },
+      { code: "MD_R32", label: "32 رئيسي" },
+      { code: "R16", label: "دور 16" },
+      { code: "QF", label: "دور 8" },
+      { code: "FOURTH", label: "الرابع" },
+      { code: "THIRD", label: "الثالث" },
+      { code: "SECOND", label: "الثاني" },
+      { code: "FIRST", label: "الأول" },
+    ];
+
+    let minRound = null;
+    for (let i = 0; i < roundOrder.length; i++) {
+      const r = roundOrder[i];
+      const ptsRes = TournamentPointsService.getPoints({
+        tournamentClass: tournamentClass,
+        roundCode: r.code,
+        pointsTableId: TournamentPointsService.GOLD_TABLE_ID,
+        matchStatus: APP.MATCH_STATUSES.COMPLETED,
+      });
+      if (!ptsRes.ok || ptsRes.points === null) continue;
+      const sim = RankingRulesEngine.calculateWithProvisionalTournament({
+        historicalTournaments: historicalEvents,
+        provisionalTournament: {
+          tournamentId: "ADVISOR_TEST",
+          points: ptsRes.points,
+          countsTowardRanking: true,
+        },
+        conductPoints: conductPoints,
+        rules: rules,
+      });
+      if (sim.pointsDelta > 0.01) {
+        minRound = { code: r.code, label: r.label, points: ptsRes.points, delta: sim.pointsDelta };
+        break;
+      }
+    }
+
+    // Aging out before season end (player MUST move up to nextOlderCategoryId in an upcoming tournament):
+    // Never advise "raising/protecting current category rank" — they are leaving this age group!
+    if (nextOlderCategoryId && (willAgeOutThisSeason || (remainingEligibleInCurrent > 0 && remainingEligibleInCurrent <= 3))) {
+      const leftTxt =
+        tournamentsUntilMoveUp <= 1
+          ? "آخر بطولة قبل الصعود الإلزامي إلى " + nextLabel
+          : "باقٍ " + tournamentsUntilMoveUp + " بطولات قبل الصعود الإلزامي إلى " + nextLabel;
+
+      if (tournamentClass === "REGIONS" || tournamentClass === "REPUBLIC" || tournamentClass === "EGYPT_CUP") {
+        return {
+          strategy: "AGING_OUT_TROPHY_OR_PREP",
+          recommendedCategoryId: nextOlderCategoryId,
+          minRoundToImprove: null,
+          minRoundLabelAr: "",
+          minPointsToImprove: null,
+          adviceAr:
+            "⚡ الأذكى: العب " +
+            nextLabel +
+            " لتأسيس رانك قوي مبكراً (" +
+            leftTxt +
+            " — لا فائدة من تحسين معدل " +
+            curLabel +
+            "؛ ونقاط المناطق/الجمهورية ترفعك بقوة في " +
+            nextLabel +
+            ")",
+        };
+      }
+      return {
+        strategy: "AGING_OUT_TROPHY_OR_PREP",
+        recommendedCategoryId: currentCategoryId,
+        minRoundToImprove: null,
+        minRoundLabelAr: "",
+        minPointsToImprove: null,
+        adviceAr:
+          "🏆 " +
+          leftTxt +
+          ": فرصة لحصد كأس/دور 4 في " +
+          curLabel +
+          " (منافسة أسهل)، أو العب " +
+          nextLabel +
+          " لتجميع نقاط مبكرة قبل الصعود",
+      };
+    }
+
+    // Rule A (<4 tournaments): playing in current category always adds points (divisor stays 4)
+    if (currentCount < 4) {
+      return {
+        strategy: "PLAY_CURRENT",
+        recommendedCategoryId: currentCategoryId,
+        minRoundToImprove: minRound ? minRound.code : "R256",
+        minRoundLabelAr: minRound ? minRound.label : "أي دور",
+        minPointsToImprove: minRound ? minRound.points : 0,
+        adviceAr:
+          "✓ يُنصح بـ " + curLabel + " (عدد بطولاتك " + currentCount + " < 4 — أي نقاط ترفع معدلك)",
+      };
+    }
+
+    // High-weight tournaments (REPUBLIC / EGYPT_CUP / REGIONS) usually boost current category strongly
+    if (tournamentClass === "REPUBLIC" || tournamentClass === "EGYPT_CUP" || tournamentClass === "REGIONS") {
+      return {
+        strategy: "PLAY_CURRENT",
+        recommendedCategoryId: currentCategoryId,
+        minRoundToImprove: minRound ? minRound.code : null,
+        minRoundLabelAr: minRound ? minRound.label : "",
+        minPointsToImprove: minRound ? minRound.points : null,
+        adviceAr:
+          "✓ بطولة نقاط عالية — يُنصح بـ " +
+          curLabel +
+          (minRound ? " (تحتاج " + minRound.label + " فأعلى لرفع معدلك)" : ""),
+      };
+    }
+
+    const hardRounds = { QF: true, FOURTH: true, THIRD: true, SECOND: true, FIRST: true };
+    const shouldMoveUpToProtect =
+      Boolean(nextOlderCategoryId) &&
+      (!minRound || (tournamentClass === "CLUB_TIER_2" && (hardRounds[minRound.code] || currentAvg >= 170)));
+
+    if (shouldMoveUpToProtect) {
+      return {
+        strategy: "MOVE_UP_PROTECT_RANK",
+        recommendedCategoryId: nextOlderCategoryId,
+        minRoundToImprove: minRound ? minRound.code : null,
+        minRoundLabelAr: minRound ? minRound.label : "",
+        minPointsToImprove: minRound ? minRound.points : null,
+        adviceAr:
+          "⚡ الأذكى: العب " +
+          nextOlderCategoryId.replace(/_/g, " ") +
+          " (لحماية معدل " +
+          curLabel +
+          (minRound ? "؛ تحتاج " + minRound.label + " في " + curLabel + " حتى لا ينخفض" : "؛ نقاط البطولة أقل من معدلك") +
+          ")",
+      };
+    }
+
+    return {
+      strategy: "PLAY_CURRENT",
+      recommendedCategoryId: currentCategoryId,
+      minRoundToImprove: minRound ? minRound.code : null,
+      minRoundLabelAr: minRound ? minRound.label : "",
+      minPointsToImprove: minRound ? minRound.points : null,
+      adviceAr:
+        "✓ مؤهل في " +
+        curLabel +
+        (minRound ? " (الوصول لـ " + minRound.label + "+ يرفع معدلك)" : ""),
+    };
+  },
+
   /**
    * Lists active & planned tournaments for a player, evaluating age eligibility across
-   * the full tournament window (start_date .. end_date) so mid-tournament or end-day
-   * birthdays automatically recommend the next older age category.
+   * the full tournament window (start_date .. end_date) AND computing smart U11 vs U13
+   * participation advice based on the player's actual tournament count and average.
    */
   getPlayerPlannedEligibility: function(params) {
     params = params || {};
@@ -818,7 +1120,40 @@ const LiveRankingEngine = {
     const birthDate = player ? player.birth_date || "" : params.birthDate || "";
     const nextOlderCategoryId = AgeEligibilityService.getNextOlderCategoryId(categoryId);
 
-    const upcoming = TournamentService.list({})
+    // Load player's actual current events (historical + active progress) for smart advice
+    let historicalEvents = [];
+    let conductPoints = 0;
+    try {
+      const liveTbl = this.getLiveRankingTable({
+        tournamentId: params.tournamentId || this.DEFAULT_ACTIVE_TOURNAMENT_ID,
+        categoryId: categoryId,
+        showOverAge: true,
+      });
+      const hit = (liveTbl.rows || []).find(function(r) {
+        return String(r.playerId) === playerId;
+      });
+      if (hit) {
+        historicalEvents = (hit.historicalEvents || []).slice();
+        if (hit.maadiPoints !== null && hit.maadiPoints !== undefined) {
+          historicalEvents.push({ tournamentId: "CAL_2026_MAADI_CLUB", points: hit.maadiPoints, countsTowardRanking: true });
+        }
+        if (hit.addedPoints !== null && hit.addedPoints !== undefined) {
+          historicalEvents.push({ tournamentId: liveTbl.tournamentId, points: hit.addedPoints, countsTowardRanking: true });
+        }
+        conductPoints = Number(hit.conductPoints || 0);
+      }
+    } catch (err) {
+      // Non-fatal fallback
+    }
+
+    const rules = RankingRulesEngine.loadSeasonRules();
+    const self = this;
+    const playedIds = {};
+    historicalEvents.forEach(function(ev) {
+      if (ev && ev.tournamentId) playedIds[String(ev.tournamentId)] = true;
+    });
+
+    const rawUpcoming = TournamentService.list({})
       .filter(function(t) {
         const st = String(t.status || "").toUpperCase();
         return st === "PLANNED" || st === "ACTIVE";
@@ -832,31 +1167,131 @@ const LiveRankingEngine = {
           b.start_date || b.planned_start_date || ""
         );
         return da.localeCompare(db);
-      })
-      .map(function(t) {
-        const startIso = TournamentSoftwareAdapter.normalizeCairoDateYmd(
-          t.start_date || t.planned_start_date || ""
-        );
-        const endIso = TournamentSoftwareAdapter.normalizeCairoDateYmd(
-          t.end_date || t.planned_end_date || startIso
-        );
-        const evalRes = AgeEligibilityService.evaluateTournamentWindowEligibility({
-          birthDate: birthDate,
-          currentCategoryId: categoryId,
-          tournament: t,
-        });
-        return {
-          tournamentId: t.tournament_id,
-          name: t.name || t.tournament_id,
-          tournamentClass: t.tournament_class || "UNCONFIRMED",
-          status: t.status || "PLANNED",
-          startDate: startIso,
-          endDate: endIso,
-          eligibleInCurrentCategory: evalRes.eligibleInCurrentCategory,
-          recommendedCategoryId: evalRes.recommendedCategoryId,
-          ageAtTournamentEnd: evalRes.ageAtTournamentEnd,
-        };
       });
+
+    // Count how many upcoming non-blocked tournaments remain where the player is still eligible in currentCategoryId
+    const preEvaluated = rawUpcoming.map(function(t) {
+      const pair = self.MUTUALLY_EXCLUSIVE_PAIRS[String(t.tournament_id)] || null;
+      const exclusivePlayedName =
+        pair && playedIds[pair.partnerId] ? pair.partnerNameAr : "";
+      const evalRes = AgeEligibilityService.evaluateTournamentWindowEligibility({
+        birthDate: birthDate,
+        currentCategoryId: categoryId,
+        tournament: t,
+      });
+      return { t: t, evalRes: evalRes, exclusivePlayedName: exclusivePlayedName };
+    });
+
+    const remainingEligibleInCurrent = preEvaluated.filter(function(item) {
+      return !item.exclusivePlayedName && item.evalRes.eligibleInCurrentCategory === true;
+    }).length;
+    const willAgeOutThisSeason = preEvaluated.some(function(item) {
+      return item.evalRes.eligibleInCurrentCategory === false;
+    });
+
+    let eligibleSeenSoFar = 0;
+    const upcoming = preEvaluated.map(function(item) {
+      const t = item.t;
+      const evalRes = item.evalRes;
+      const isEligibleOpen = !item.exclusivePlayedName && evalRes.eligibleInCurrentCategory === true;
+      const tournamentsUntilMoveUp = isEligibleOpen
+        ? remainingEligibleInCurrent - eligibleSeenSoFar
+        : 0;
+      if (isEligibleOpen) eligibleSeenSoFar++;
+      const startIso = TournamentSoftwareAdapter.normalizeCairoDateYmd(
+        t.start_date || t.planned_start_date || ""
+      );
+      const endIso = TournamentSoftwareAdapter.normalizeCairoDateYmd(
+        t.end_date || t.planned_end_date || startIso
+      );
+      const smart = self.computeTournamentSmartAdvice({
+        eligibleInCurrentCategory: evalRes.eligibleInCurrentCategory,
+        recommendedCategoryId: evalRes.recommendedCategoryId,
+        currentCategoryId: categoryId,
+        nextOlderCategoryId: nextOlderCategoryId,
+        tournamentClass: t.tournament_class,
+        historicalEvents: historicalEvents,
+        conductPoints: conductPoints,
+        rules: rules,
+        remainingEligibleInCurrent: remainingEligibleInCurrent,
+        willAgeOutThisSeason: willAgeOutThisSeason,
+        tournamentsUntilMoveUp: tournamentsUntilMoveUp,
+        exclusivePlayedName: item.exclusivePlayedName,
+      });
+      return {
+        tournamentId: t.tournament_id,
+        name: t.name || t.tournament_id,
+        tournamentClass: t.tournament_class || "UNCONFIRMED",
+        status: t.status || "PLANNED",
+        startDate: startIso,
+        endDate: endIso,
+        eligibleInCurrentCategory: evalRes.eligibleInCurrentCategory,
+        recommendedCategoryId: smart.recommendedCategoryId,
+        ageAtTournamentEnd: evalRes.ageAtTournamentEnd,
+        strategy: smart.strategy,
+        minRoundLabelAr: smart.minRoundLabelAr,
+        adviceAr: smart.adviceAr,
+      };
+    });
+
+    // Detect participations by this same player in OTHER age categories (e.g. U11 playing in U13)
+    const otherCatMap = {};
+    try {
+      const trnById = {};
+      TournamentService.list({}).forEach(function(t) {
+        trnById[String(t.tournament_id)] = t.name || t.tournament_id;
+      });
+
+      Database.records(APP.SHEETS.PLAYER_CATEGORY_RANKINGS, { useCache: true }).forEach(function(r) {
+        if (String(r.player_id) !== playerId) return;
+        const cId = String(r.category_id || "").trim().toUpperCase();
+        if (!cId || cId === categoryId) return;
+        if (!otherCatMap[cId]) {
+          otherCatMap[cId] = {
+            categoryId: cId,
+            categoryLabel: cId.replace(/_/g, " "),
+            officialRank: r.official_rank !== "" && r.official_rank !== null ? Number(r.official_rank) : null,
+            officialScore: r.official_points !== "" && r.official_points !== null ? Number(r.official_points) : null,
+            events: [],
+          };
+        }
+        const evs = self.parseEventsJson_(r.events_json);
+        evs.forEach(function(ev) {
+          otherCatMap[cId].events.push({
+            name: ev.isUnlistedOfficial ? "بطولة نادي الصيد" : (ev.name || ev.tournamentId),
+            points: ev.points,
+            round: ev.positionRaw || ev.position || "",
+          });
+        });
+      });
+
+      Database.records(APP.SHEETS.TOURNAMENT_PLAYER_PROGRESS, { useCache: false }).forEach(function(p) {
+        if (String(p.player_id) !== playerId) return;
+        const cId = String(p.category_id || "").trim().toUpperCase();
+        if (!cId || cId === categoryId) return;
+        if (!otherCatMap[cId]) {
+          otherCatMap[cId] = {
+            categoryId: cId,
+            categoryLabel: cId.replace(/_/g, " "),
+            officialRank: null,
+            officialScore: null,
+            events: [],
+          };
+        }
+        otherCatMap[cId].events.push({
+          name: trnById[String(p.tournament_id)] || p.tournament_id,
+          points: p.provisional_points !== "" ? Number(p.provisional_points) : null,
+          round: p.last_completed_round || "",
+          status: p.current_status || "",
+        });
+      });
+    } catch (otherErr) {
+      // Non-fatal
+    }
+
+    const otherCategories = Object.keys(otherCatMap).map(function(k) {
+      return otherCatMap[k];
+    });
 
     return {
       ok: true,
@@ -864,6 +1299,8 @@ const LiveRankingEngine = {
       birthDate: birthDate,
       currentCategoryId: categoryId,
       nextOlderCategoryId: nextOlderCategoryId,
+      currentTournamentCount: historicalEvents.length,
+      otherCategories: otherCategories,
       tournaments: upcoming,
     };
   },

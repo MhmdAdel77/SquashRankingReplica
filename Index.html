@@ -4,25 +4,30 @@
   <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <?!= include('Styles'); ?>
 </head>
 <body>
-  <div class="flag-accent"></div>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-mark">ESLI</div>
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-code">ESLI</span>
+          <span class="brand-dots"><i></i><i></i></span>
+        </div>
         <div>
-          <p class="eyebrow">EGYPTIAN SQUASH LIVE INTELLIGENCE</p>
           <h1 id="app-title">منصة التصنيف المباشر للاتحاد المصري للإسكواش</h1>
+          <p class="brand-sub">تحديث لحظي للبطولات الجارية · حساب النقاط والمراحل وفق اللائحة الرسمية</p>
         </div>
       </div>
       <div class="topbar-meta">
-        <span class="live-pill"><span class="live-dot"></span> تصنيف مباشر تقديري</span>
+        <span class="live-pill"><span class="live-dot"></span> مباشر</span>
         <button id="theme-toggle-btn" class="btn btn-sm" type="button">☀️ الوضع الفاتح</button>
         <label class="version-pill" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input id="auto-refresh-toggle" type="checkbox" checked style="width:auto;margin:0;">
-          <span>تحديث تلقائي (60ث)</span>
+          <span>تحديث تلقائي</span>
         </label>
         <span id="last-sync-pill" class="version-pill">آخر تحديث: —</span>
         <span class="version-pill">v<?= appVersion ?></span>
@@ -205,6 +210,16 @@
 
     <!-- TAB 3: ADMINISTRATION & IMPORT -->
     <section id="tab-admin" class="hidden">
+      <div class="card section-pad" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13.5px;">🔐 رمز الإدارة (Admin PIN)</strong>
+          <div style="font-size:11.5px;color:var(--muted);">مطلوب فقط للتعديل أو الحذف أو المزامنة من المتصفح العام (يمكن استخدام <code>ADMIN_PIN</code> أو <code>BRIDGE_TOKEN</code>).</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="admin-pin-input" type="password" dir="ltr" placeholder="أدخل رمز الإدارة..." style="width:220px;padding:7px 10px;font-size:12.5px;">
+        </div>
+      </div>
+
       <div class="card section-pad" style="margin-bottom:16px;">
         <h3>إدارة البطولات وتحديد فئة كل بطولة</h3>
         <p style="color:var(--muted);font-size:12px;margin-top:0;">
@@ -393,6 +408,8 @@
         </div>
         <button id="modal-close-btn" class="modal-close" type="button" aria-label="إغلاق">×</button>
       </div>
+
+      <div id="modal-other-cats" class="formula-box hidden" style="border-color:var(--cyan-border);background:var(--cyan-bg);"></div>
 
       <div class="formula-box">
         <ul id="modal-history-list" class="history-list"></ul>

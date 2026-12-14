@@ -928,6 +928,79 @@ const TestSuite = {
           self.assertEqual_(AgeEligibilityService.getNextOlderCategoryId("BS_U11"), "BS_U13");
         },
       },
+      {
+        name: "LiveRankingEngine: smart U11 vs U13 advisor protects high average on small Tier-B events & recommends high-weight Republic",
+        fn: function() {
+          const strongHistory = [
+            { tournamentId: "E1", points: 400 },
+            { tournamentId: "E2", points: 400 },
+            { tournamentId: "E3", points: 710 },
+            { tournamentId: "E4", points: 400 },
+            { tournamentId: "E5", points: 300 },
+          ];
+
+          // Small Tier-B event (CLUB_TIER_2): player avg is 477.5, even 2nd=400 lowers avg -> advise playing UP in U13!
+          const tierB = LiveRankingEngine.computeTournamentSmartAdvice({
+            eligibleInCurrentCategory: true,
+            currentCategoryId: "BS_U11",
+            nextOlderCategoryId: "BS_U13",
+            tournamentClass: "CLUB_TIER_2",
+            historicalEvents: strongHistory,
+            conductPoints: 500,
+          });
+          self.assertEqual_(tierB.strategy, "MOVE_UP_PROTECT_RANK");
+          self.assertEqual_(tierB.recommendedCategoryId, "BS_U13");
+
+          // Republic Championship: high points -> advise staying in BS_U11!
+          const republic = LiveRankingEngine.computeTournamentSmartAdvice({
+            eligibleInCurrentCategory: true,
+            currentCategoryId: "BS_U11",
+            nextOlderCategoryId: "BS_U13",
+            tournamentClass: "REPUBLIC",
+            historicalEvents: strongHistory,
+            conductPoints: 500,
+          });
+          self.assertEqual_(republic.strategy, "PLAY_CURRENT");
+          self.assertEqual_(republic.recommendedCategoryId, "BS_U11");
+
+          // After birthday: must move up to BS_U13
+          const agedOut = LiveRankingEngine.computeTournamentSmartAdvice({
+            eligibleInCurrentCategory: false,
+            recommendedCategoryId: "BS_U13",
+            currentCategoryId: "BS_U11",
+            nextOlderCategoryId: "BS_U13",
+            tournamentClass: "CLUB_TIER_1",
+            historicalEvents: strongHistory,
+            conductPoints: 500,
+          });
+          self.assertEqual_(agedOut.strategy, "MUST_MOVE_UP");
+          self.assertEqual_(agedOut.recommendedCategoryId, "BS_U13");
+        },
+      },
+      {
+        name: "RankingRulesEngine: new first-time category entry (e.g. U11 playing up in U13) scores pts/4 + conduct with null previousRank",
+        fn: function() {
+          const calc = RankingRulesEngine.calculateWithProvisionalTournament({
+            historicalTournaments: [],
+            provisionalTournament: {
+              tournamentId: "TS_95411C4E_7723_4D2C_B166_77D0889EE8A7",
+              points: 170,
+              countsTowardRanking: true,
+              isProvisional: true,
+            },
+            conductPoints: 500,
+          });
+          self.assertEqual_(calc.provisional.averagePoints, 42.5);
+          self.assertEqual_(calc.provisional.finalRankingScore, 542.5);
+          const ranked = RankingRulesEngine.rankPlayers([
+            { playerId: "PLR_11775", score: 542.5, birthDate: "2016-05-30", previousRank: null, isNewCategoryEntry: true },
+            { playerId: "PLR_OTHER", score: 542.5, birthDate: "2015-01-10", previousRank: 80 },
+          ]);
+          self.assertEqual_(ranked[0].playerId, "PLR_11775");
+          self.assertEqual_(ranked[0].currentRank, 1);
+          self.assertEqual_(ranked[0].previousRank, null);
+        },
+      },
     ];
   },
 
