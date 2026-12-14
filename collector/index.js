@@ -164,7 +164,8 @@ function normalizeRound(raw, isQual) {
 function stripClubAndSeed(line) {
   return String(line || "")
     .replace(/\[[^\]]*\]/g, "")
-    .replace(/\s+-\s+.*$/, "")
+    .replace(/\r?\n[\s\S]*$/, "")
+    .replace(/\s+-\s+[\s\S]*$/, "")
     .trim();
 }
 
