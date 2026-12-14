@@ -975,6 +975,21 @@ const TestSuite = {
           });
           self.assertEqual_(agedOut.strategy, "MUST_MOVE_UP");
           self.assertEqual_(agedOut.recommendedCategoryId, "BS_U13");
+
+          // Aging out soon on Regions: must advise BS U13 (never BS U11) even when eligibleInCurrentCategory=true
+          const lastRegions = LiveRankingEngine.computeTournamentSmartAdvice({
+            eligibleInCurrentCategory: true,
+            recommendedCategoryId: "BS_U11",
+            currentCategoryId: "BS_U11",
+            nextOlderCategoryId: "BS_U13",
+            tournamentClass: "REGIONS",
+            historicalEvents: strongHistory,
+            conductPoints: 500,
+            willAgeOutThisSeason: true,
+            tournamentsUntilMoveUp: 1,
+          });
+          self.assertEqual_(lastRegions.recommendedCategoryId, "BS_U13");
+          self.assertTrue_(lastRegions.adviceAr.indexOf("العب BS U13") !== -1, "Must recommend BS U13 in text");
         },
       },
       {

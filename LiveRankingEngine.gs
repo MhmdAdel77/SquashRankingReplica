@@ -924,7 +924,8 @@ const LiveRankingEngine = {
     const exclusivePlayedName = String(params.exclusivePlayedName || "").trim();
 
     const curLabel = currentCategoryId.replace(/_/g, " ");
-    const nextLabel = (params.recommendedCategoryId || nextOlderCategoryId || currentCategoryId).replace(/_/g, " ");
+    const mustMoveLabel = (params.recommendedCategoryId || nextOlderCategoryId || currentCategoryId).replace(/_/g, " ");
+    const nextLabel = (nextOlderCategoryId || currentCategoryId).replace(/_/g, " ");
 
     if (exclusivePlayedName) {
       return {
@@ -947,7 +948,7 @@ const LiveRankingEngine = {
         minRoundToImprove: null,
         minRoundLabelAr: "",
         minPointsToImprove: null,
-        adviceAr: "⚠️ إلزامي الصعود إلى " + nextLabel + " (يكمل السن قبل/أثناء البطولة)",
+        adviceAr: "⚠️ إلزامي الصعود إلى " + mustMoveLabel + " (يكمل السن قبل/أثناء البطولة)",
       };
     }
 
