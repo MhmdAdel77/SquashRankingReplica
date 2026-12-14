@@ -271,7 +271,36 @@ function doPost(e) {
       e && e.postData && e.postData.contents
         ? JSON.parse(e.postData.contents)
         : null;
-    if (body && body.mode === "matches_batch") {
+    if (body && body.mode === "list_tournaments") {
+      const expected = PropertiesService.getScriptProperties().getProperty("BRIDGE_TOKEN");
+      if (!expected || body.token !== expected) {
+        result = { ok: false, error: "Invalid token." };
+      } else {
+        const list = TournamentService.list({})
+          .filter(function (t) {
+            return Boolean(String(t.source_url || "").trim());
+          })
+          .map(function (t) {
+            const parsed = TournamentSoftwareAdapter.parseTournamentUrl(t.source_url);
+            return {
+              tournamentId: t.tournament_id,
+              name: t.name || t.tournament_id,
+              guid: parsed && parsed.ok ? parsed.tournamentGuid.toLowerCase() : "",
+              startDate: TournamentSoftwareAdapter.normalizeCairoDateYmd(
+                t.start_date || t.planned_start_date || ""
+              ),
+              endDate: TournamentSoftwareAdapter.normalizeCairoDateYmd(
+                t.end_date || t.planned_end_date || ""
+              ),
+              status: String(t.status || "").toUpperCase(),
+            };
+          })
+          .filter(function (t) {
+            return Boolean(t.guid);
+          });
+        result = { ok: true, tournaments: list };
+      }
+    } else if (body && body.mode === "matches_batch") {
       const expected = PropertiesService.getScriptProperties().getProperty("BRIDGE_TOKEN");
       if (!expected || body.token !== expected) {
         result = { ok: false, error: "Invalid token." };

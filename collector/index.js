@@ -446,24 +446,87 @@ function getCairoTodayYmd(offsetDays) {
   }
 }
 
+async function fetchTournamentsFromEsli() {
+  const endpoint = process.env.ESLI_WEBAPP_URL || fileConfig.webAppUrl;
+  const token = process.env.ESLI_BRIDGE_TOKEN || fileConfig.bridgeToken;
+  if (!endpoint || !token) return null;
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ token, mode: "list_tournaments" }),
+    });
+    const data = await res.json();
+    if (data && data.ok && Array.isArray(data.tournaments) && data.tournaments.length > 0) {
+      return data.tournaments;
+    }
+  } catch (err) {
+    // Fallback to DEFAULT_TOURNAMENTS
+  }
+  return null;
+}
+
+/**
+ * Discovers all /matches/YYYYMMDD day tabs directly from the tournament's public Matches page
+ * (automatically covering every day up to Finals without relying on hardcoded dates).
+ */
+async function discoverTournamentDaysFromPage(context, tournament) {
+  const baseMatchesUrl = `https://www.tournamentsoftware.com/tournament/${tournament.guid}/matches`;
+  const page = await context.newPage();
+  try {
+    await page.goto(baseMatchesUrl, { waitUntil: "networkidle", timeout: 30000 });
+    if (await detectAntiBotChallenge(page)) {
+      throw new Error("BLOCKED_ANTI_BOT: CAPTCHA or anti-bot challenge detected; halting.");
+    }
+    const consent = await handleCookieConsentIfPresent(page, context);
+    if (consent.consentNeeded) {
+      await page.goto(baseMatchesUrl, { waitUntil: "networkidle", timeout: 30000 });
+    }
+    const discovered = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll("a[href]"))
+        .map((a) => a.getAttribute("href") || "")
+        .map((h) => {
+          const m = h.match(/\/matches\/(\d{8})/i);
+          return m ? m[1] : "";
+        })
+        .filter(Boolean);
+      return Array.from(new Set(links)).sort();
+    });
+    return discovered;
+  } catch (err) {
+    return [];
+  } finally {
+    await page.close();
+  }
+}
+
 async function runSyncOnce(options) {
   const opts = options || {};
   const liveOnly = Boolean(opts.liveOnly);
   const todayYmd = getCairoTodayYmd(0);
   const yesterdayYmd = getCairoTodayYmd(-1);
+  const tomorrowYmd = getCairoTodayYmd(1);
+
+  const dynamicList = await fetchTournamentsFromEsli();
+  const tournaments = dynamicList || DEFAULT_TOURNAMENTS;
 
   const browser = await chromium.launch({ headless: process.env.HEADLESS !== "false" });
   const summary = [];
   try {
     const context = await openAutomationContext(browser);
-    for (const trn of DEFAULT_TOURNAMENTS) {
-      let days = enumerateDateRangeYmd(trn.startDate, trn.endDate);
+    for (const trn of tournaments) {
+      const endYmd = String(trn.endDate || "").replace(/-/g, "");
+      if (liveOnly && endYmd && endYmd < yesterdayYmd && trn.status !== "ACTIVE") {
+        continue;
+      }
+
+      // Dynamically discover actual tournament day tabs from the page; fallback to startDate..endDate
+      let days = await discoverTournamentDaysFromPage(context, trn);
+      if (!days.length) {
+        days = enumerateDateRangeYmd(trn.startDate, trn.endDate);
+      }
       if (liveOnly) {
-        const endYmd = String(trn.endDate || "").replace(/-/g, "");
-        if (endYmd && endYmd < yesterdayYmd) {
-          continue;
-        }
-        days = days.filter((d) => d === todayYmd || d === yesterdayYmd);
+        days = days.filter((d) => d === yesterdayYmd || d === todayYmd || d === tomorrowYmd);
         if (!days.length) continue;
       }
 
