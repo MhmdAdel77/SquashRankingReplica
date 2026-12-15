@@ -1016,6 +1016,142 @@ const TestSuite = {
           self.assertEqual_(ranked[0].previousRank, null);
         },
       },
+      {
+        name: "ESF 2026-2027 Regulations: nonDroppable W.O. (p.15), Silver eligibility (p.18), Top-16 MD32 & U17 Top-3 exception",
+        fn: function() {
+          // 5 events including a first-match W.O. (0 pts, nonDroppable=true):
+          // Rule B drops lowest DROPPABLE (200), NOT the 0-pt W.O.! Remaining: 0+300+400+500 = 1200 / 4 = 300
+          const woCalc = RankingRulesEngine.calculateScore({
+            tournaments: [
+              { tournamentId: "T1", points: 0, nonDroppable: true },
+              { tournamentId: "T2", points: 200 },
+              { tournamentId: "T3", points: 300 },
+              { tournamentId: "T4", points: 400 },
+              { tournamentId: "T5", points: 500 },
+            ],
+            conductPoints: 500,
+          });
+          self.assertEqual_(woCalc.averagePoints, 300);
+          self.assertEqual_(woCalc.finalRankingScore, 800);
+          self.assertEqual_(woCalc.excludedTournaments[0].tournamentId, "T2");
+
+          // Silver eligibility: U11/U13 top 24 blocked; U15/U17 top 12 blocked
+          self.assertEqual_(AgeEligibilityService.evaluateSilverEligibility("BS_U11", 24).eligible, false);
+          self.assertEqual_(AgeEligibilityService.evaluateSilverEligibility("BS_U11", 25).eligible, true);
+          self.assertEqual_(AgeEligibilityService.evaluateSilverEligibility("GS_U15", 12).eligible, false);
+          self.assertEqual_(AgeEligibilityService.evaluateSilverEligibility("GS_U15", 13).eligible, true);
+          self.assertEqual_(AgeEligibilityService.evaluateSilverEligibility("MS", 5).applicable, false);
+
+          // Direct MD32 Top-16 & Top-3 U17 dual-category exception
+          self.assertEqual_(AgeEligibilityService.evaluateDirectMainDraw32(16).guaranteedTop16, true);
+          self.assertEqual_(AgeEligibilityService.evaluateDirectMainDraw32(17).guaranteedTop16, false);
+          self.assertEqual_(AgeEligibilityService.evaluateSpecialRules({ categoryId: "BS_U17", goldRank: 3 }).canPlayU17AndU19Together, true);
+          self.assertEqual_(AgeEligibilityService.evaluateSpecialRules({ categoryId: "BS_U17", goldRank: 4 }).canPlayU17AndU19Together, false);
+        },
+      },
+      {
+        name: "LiveRankingEngine: TournamentEntrants seeding promotes #17 into Top-16 direct MD32 when a Top-16 skips & flags <8 / <=32",
+        fn: function() {
+          // 40 ranked players; #5 skips the tournament, so overall #17 enters as Tournament Seed #16 (DIRECT_MD_R32)
+          const rankedRows = [];
+          for (var i = 1; i <= 40; i++) {
+            rankedRows.push({
+              playerId: "P_" + i,
+              federationPlayerCode: String(1000 + i),
+              playerName: "لاعب رقم " + i,
+              clubName: "نادي",
+              birthDate: "2016-01-01",
+              currentRank: i,
+              provisionalScore: 1000 - i * 10,
+            });
+          }
+          const entrants39 = rankedRows
+            .filter(function(r) { return r.currentRank !== 5; })
+            .map(function(r) { return { player_id: r.playerId, player_name: r.playerName }; });
+
+          const res39 = LiveRankingEngine.computeSeedingFromEntrants(entrants39, rankedRows);
+          self.assertEqual_(res39.totalEntrants, 39);
+          self.assertEqual_(res39.cancellationRisk, false);
+          self.assertEqual_(res39.directMainDrawOnly, false);
+          self.assertEqual_(res39.promotedToTop16Count, 1);
+          self.assertEqual_(res39.skippedTop16.length, 1);
+          self.assertEqual_(res39.skippedTop16[0].overallRank, 5);
+          // Seed #16 should be overall #17 and marked DIRECT_MD_R32 + promotedIntoTop16
+          const seed16 = res39.rows[15];
+          self.assertEqual_(seed16.tournamentSeed, 16);
+          self.assertEqual_(seed16.overallRank, 17);
+          self.assertEqual_(seed16.isDirectMd32, true);
+          self.assertEqual_(seed16.promotedIntoTop16, true);
+          // Seed #17 (overall #18) is QUALIFYING
+          self.assertEqual_(res39.rows[16].drawPlacement, "QUALIFYING");
+
+          // Fewer than 8 entrants -> cancellationRisk = true & directMainDrawOnly = true
+          const res6 = LiveRankingEngine.computeSeedingFromEntrants(entrants39.slice(0, 6), rankedRows);
+          self.assertEqual_(res6.cancellationRisk, true);
+          self.assertEqual_(res6.directMainDrawOnly, true);
+
+          // 24 entrants -> directMainDrawOnly = true, cancellationRisk = false
+          const res24 = LiveRankingEngine.computeSeedingFromEntrants(entrants39.slice(0, 24), rankedRows);
+          self.assertEqual_(res24.cancellationRisk, false);
+          self.assertEqual_(res24.directMainDrawOnly, true);
+          self.assertEqual_(res24.rows[23].isDirectMd32, true);
+        },
+      },
+      {
+        name: "LiveRankingEngine: Pre-registration Excel/PDF sheet comparator recommends tournament giving Direct MD32 & easier draw",
+        fn: function() {
+          const rankedRows = [];
+          for (var i = 1; i <= 40; i++) {
+            rankedRows.push({
+              playerId: "P_" + i,
+              federationPlayerCode: String(2000 + i),
+              playerName: "لاعب اختبار " + i,
+              clubName: "نادي",
+              birthDate: "2016-01-01",
+              currentRank: i,
+              provisionalScore: 1200 - i * 15,
+              conductPoints: 500,
+              historicalEvents: [
+                { tournamentId: "H1", points: 300, countsTowardRanking: true },
+                { tournamentId: "H2", points: 250, countsTowardRanking: true },
+                { tournamentId: "H3", points: 200, countsTowardRanking: true },
+              ],
+            });
+          }
+          const target = rankedRows[17]; // Overall #18
+          // Tournament A (Heavy): Top 17 + #19..#38 enter -> target is Seed #18 (QUALIFYING)
+          const entriesA = rankedRows
+            .filter(function(r) { return r.currentRank <= 38 && r.currentRank !== 18; })
+            .map(function(r) { return { code: r.federationPlayerCode, name: r.playerName }; });
+          // Tournament B (Lighter): Only 6 from Top-16 + #19..#38 enter -> target becomes Seed #7 (DIRECT MD32 + QF seed!)
+          const entriesB = rankedRows
+            .filter(function(r) { return (r.currentRank <= 6 || (r.currentRank >= 19 && r.currentRank <= 38)); })
+            .map(function(r) { return { code: r.federationPlayerCode, name: r.playerName }; });
+
+          const rules = RankingRulesEngine.DEFAULT_RULES;
+          const anA = LiveRankingEngine.analyzeSingleEntrantSheet_(
+            { name: "بطولة المعادي", tournamentClass: "CLUB_TIER_1", rawEntries: entriesA },
+            rankedRows,
+            target,
+            rules
+          );
+          const anB = LiveRankingEngine.analyzeSingleEntrantSheet_(
+            { name: "بطولة سبورتنج", tournamentClass: "CLUB_TIER_1", rawEntries: entriesB },
+            rankedRows,
+            target,
+            rules
+          );
+          self.assertEqual_(anA.target.tournamentSeed, 18);
+          self.assertEqual_(anA.target.isDirectMd32, false);
+          self.assertEqual_(anB.target.tournamentSeed, 7);
+          self.assertEqual_(anB.target.isDirectMd32, true);
+          self.assertEqual_(anB.target.promotedIntoTop16, true);
+
+          const cmp = LiveRankingEngine.compareEntrantSheets_(anA, anB);
+          self.assertEqual_(cmp.recommendedSide, "B");
+          self.assertEqual_(cmp.recommendedName, "بطولة سبورتنج");
+        },
+      },
     ];
   },
 

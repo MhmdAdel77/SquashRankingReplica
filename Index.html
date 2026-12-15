@@ -38,6 +38,7 @@
   <nav class="nav-tabs" aria-label="الأقسام الرئيسية">
     <button class="tab-btn active" data-tab="live" type="button">التصنيف المباشر (كل اللاعبين)</button>
     <button class="tab-btn" data-tab="tournament" type="button">البطولة الحالية وجدول النقاط</button>
+    <button class="tab-btn" data-tab="rules" type="button">تعليمات اللائحة 26-27</button>
     <button class="tab-btn" data-tab="admin" type="button">إدارة البطولة والاستيراد</button>
   </nav>
 
@@ -185,6 +186,108 @@
         </div>
       </div>
 
+      <!-- PRE-REGISTRATION ADVISORY: PDF / EXCEL ENTRANT SHEET ANALYZER & A-VS-B COMPARATOR -->
+      <div class="card section-pad">
+        <h3 style="margin:0 0 6px;">📊 محلل شيت المشاركين قبل التسجيل (PDF / Excel) — مقارنة بطولتين</h3>
+        <p style="color:var(--muted);font-size:12.5px;margin:0 0 14px;">
+          ارفع شيت المشاركين (Excel أو PDF أو CSV) قبل نزول البطولة على TournamentSoftware لمعرفة تصنيفك المتوقع، هل ستدخل دور الـ 32 الرئيسي مباشرةً أم تصفيات، وإذا كان هناك بطولتان بنفس التوقيت (مثل المعادي وسبورتنج أو هيليوبوليس وتي إم) يقارن النظام بينهما وينصحك بالأفضل.
+        </p>
+
+        <div class="controls-grid" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="adv-cat-select">المرحلة العمرية:</label>
+            <select id="adv-cat-select" class="select-input"></select>
+          </div>
+          <div class="field" style="grid-column:span 2;">
+            <label for="adv-player-input">كود اللاعب أو اسمه (لحساب تصنيفك والدور المتوقع):</label>
+            <input id="adv-player-input" class="text-input" type="text" placeholder="مثال: 11490 أو اسر محمد عادل (اتركه فارغاً لمقارنة قوة البطولتين فقط)" />
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <!-- Tournament A -->
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 10px;color:var(--cyan);font-size:14px;">🅰️ البطولة الأولى (أ)</h4>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+              <input id="adv-a-name" class="text-input" type="text" value="البطولة الأولى (أ)" placeholder="اسم البطولة أ (مثلاً: هيليوبوليس)" />
+              <select id="adv-a-class" class="select-input">
+                <option value="CLUB_TIER_1" selected>أندية فئة أولى (A — 32 رئيسي = 170)</option>
+                <option value="CLUB_TIER_2">أندية فئة ثانية (B — 32 رئيسي = 95)</option>
+                <option value="REGIONS">بطولات المناطق (32 رئيسي = 220)</option>
+                <option value="EGYPT_CUP">كأس مصر (32 رئيسي = 270)</option>
+                <option value="REPUBLIC">بطولة الجمهورية (32 رئيسي = 350)</option>
+              </select>
+            </div>
+            <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">رفع ملف المشاركين (Excel .xlsx/.xls/.csv أو PDF .pdf):</label>
+            <input id="adv-a-file" class="text-input" type="file" accept=".xlsx,.xls,.csv,.pdf,.txt" style="padding:6px;margin-bottom:6px;" />
+            <div id="adv-a-file-status" style="font-size:11.5px;color:var(--cyan);margin-bottom:6px;"></div>
+            <textarea id="adv-a-text" class="textarea-input" rows="5" placeholder="أو الصق أسماء / أكواد المشاركين هنا (كل لاعب في سطر)..."></textarea>
+          </div>
+
+          <!-- Tournament B -->
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 10px;color:var(--gold);font-size:14px;">🅱️ البطولة الثانية (ب) — اختياري للمقارنة</h4>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+              <input id="adv-b-name" class="text-input" type="text" value="البطولة الثانية (ب)" placeholder="اسم البطولة ب (مثلاً: تي إم سبورت)" />
+              <select id="adv-b-class" class="select-input">
+                <option value="CLUB_TIER_1" selected>أندية فئة أولى (A — 32 رئيسي = 170)</option>
+                <option value="CLUB_TIER_2">أندية فئة ثانية (B — 32 رئيسي = 95)</option>
+                <option value="REGIONS">بطولات المناطق (32 رئيسي = 220)</option>
+                <option value="EGYPT_CUP">كأس مصر (32 رئيسي = 270)</option>
+                <option value="REPUBLIC">بطولة الجمهورية (32 رئيسي = 350)</option>
+              </select>
+            </div>
+            <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">رفع ملف المشاركين (Excel .xlsx/.xls/.csv أو PDF .pdf):</label>
+            <input id="adv-b-file" class="text-input" type="file" accept=".xlsx,.xls,.csv,.pdf,.txt" style="padding:6px;margin-bottom:6px;" />
+            <div id="adv-b-file-status" style="font-size:11.5px;color:var(--gold);margin-bottom:6px;"></div>
+            <textarea id="adv-b-text" class="textarea-input" rows="5" placeholder="أو الصق أسماء / أكواد المشاركين للبطولة الثانية هنا..."></textarea>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button id="btn-analyze-sheets" class="btn btn-primary" type="button">🔍 تحليل وحساب الأدوار والمقارنة</button>
+          <button id="btn-clear-adv" class="btn btn-sm" type="button">مسح الحقول</button>
+          <span id="adv-status-msg" style="font-size:12.5px;color:var(--muted);"></span>
+        </div>
+
+        <div id="adv-results" style="margin-top:16px;"></div>
+      </div>
+
+      <!-- TOURNAMENT ENTRANTS & ACTUAL SEEDING (TOP-16 DIRECT MD32) -->
+      <div class="card table-card">
+        <div class="table-header" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2>👥 المشاركون وتصنيف البطولة الفعلي (أول 16 للـ 32 الرئيسي)</h2>
+            <span style="font-size:12px;color:var(--muted);">
+              يتم سحب قائمة المشاركين تلقائياً من TournamentSoftware وحساب التصنيف الفعلي — في حالة غياب أي لاعب من أول 16، يترقّى صاحب المركز #17 مباشرةً لدور الـ 32 الرئيسي.
+            </span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="seed-trn-select" class="select-input" style="min-width:190px;"></select>
+            <select id="seed-cat-select" class="select-input" style="min-width:130px;"></select>
+            <button id="btn-load-seeding" class="btn btn-primary btn-sm" type="button">عرض التصنيف الفعلي</button>
+          </div>
+        </div>
+        <div id="seeding-banner" style="padding:0 16px 12px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>تصنيف البطولة</th>
+                <th>الرانك العام</th>
+                <th class="align-right">اسم اللاعب</th>
+                <th class="align-right">النادي</th>
+                <th>نقاط التصنيف</th>
+                <th>حالة الدخول (اللائحة ص 15 &amp; 31)</th>
+              </tr>
+            </thead>
+            <tbody id="seeding-table-body">
+              <tr><td colspan="6" class="empty-cell">اختر البطولة والمرحلة لعرض قائمة المشاركين وتصنيف البطولة الفعلي.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card table-card">
         <div class="table-header">
           <h2>جدول توزيع نقاط البطولات Gold (الرسمي — صفحة 17)</h2>
@@ -208,7 +311,111 @@
       </div>
     </section>
 
-    <!-- TAB 3: ADMINISTRATION & IMPORT -->
+    <!-- TAB 3: OFFICIAL REGULATIONS GUIDE 2026-2027 -->
+    <section id="tab-rules" class="hidden">
+      <div class="card section-pad">
+        <h3>📘 ملخص لائحة المسابقات الرسمية — الاتحاد المصري للإسكواش (2026/2027)</h3>
+        <p style="color:var(--muted);font-size:12.5px;margin-top:0;">
+          أهم القواعد المنظمة لحساب التصنيف، السن، التأهل للدور الرئيسي، السيلفر، الانسحاب، والشهادات المرضية وفق اللائحة الرسمية المعتمدة لموسم 2026/2027.
+        </p>
+
+        <div class="admin-grid" style="margin-top:14px;">
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--cyan);font-size:14px;">1. طريقة احتساب التصنيف (الرانك) — ص 17</h4>
+            <ul class="history-list" style="margin-bottom:0;">
+              <li><span>من 1 إلى 4 بطولات:</span><strong>مجموع النقاط ÷ 4 + السلوك</strong></li>
+              <li><span>من 5 إلى 8 بطولات:</span><strong>حذف أقل 1 بطولة + متوسط الباقي + السلوك</strong></li>
+              <li><span>من 9 بطولات فأكثر:</span><strong>حذف أقل 2 بطولة + متوسط الباقي + السلوك</strong></li>
+              <li><span>عند التساوي في النقاط بالضبط:</span><strong>الأصغر سناً (تاريخ الميلاد الأحدث) يسبق</strong></li>
+              <li><span>عقوبات نقاط السلوك (ص 11):</span><strong>تُطبق على جميع المراحل التي يلعب بها اللاعب</strong></li>
+            </ul>
+          </div>
+
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--gold);font-size:14px;">2. التأهل المباشر لدور الـ 32 الرئيسي — ص 15 وص 31</h4>
+            <ul class="history-list" style="margin-bottom:0;">
+              <li><span>أول 16 مصنفاً <strong>مشاركاً في البطولة</strong>:</span><strong>يبدأون مباشرة من دور 32 الرئيسي</strong></li>
+              <li><span>في حال غياب مصنف من الـ 16 الأوائل:</span><strong>يتقدم رقم 17 (وهكذا) للدور الرئيسي تلقائياً</strong></li>
+              <li><span>تأهيل 16 لاعباً من التمهيدي:</span><strong>يوزعون عشوائياً أمام الـ 16 الأوائل</strong></li>
+              <li><span>إذا كان عدد المشاركين ≤ 32:</span><strong>يُعمل درو رئيسي مباشرة بدون تصفيات</strong></li>
+              <li><span>مباريات تحت 11 سنة (ص 15):</span><strong>تمهيدي 3 أشواط · ومن 32 رئيسي 5 أشواط</strong></li>
+            </ul>
+          </div>
+
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--red);font-size:14px;">3. قواعد الانسحاب (W.O.) والشهادة المرضية — ص 15</h4>
+            <ul class="history-list" style="margin-bottom:0;">
+              <li><span>عدم الحضور لأول مباراة بدون شهادة مرضية:</span><strong>W.O. = صفر نقاط ولا تُحذف من المتوسط أبداً</strong></li>
+              <li><span>عدد الشهادات المرضية بالموسم:</span><strong>شهادة واحدة فقط (الثانية تُعامل كـ W.O.)</strong></li>
+              <li><span>شهادة مرضية بعد الإغلاق وقبل الدرو:</span><strong>لا تُحسب البطولة في المتوسط</strong></li>
+              <li><span>شهادة مرضية بعد عمل الدرو:</span><strong>تُحسب البطولة بنقاط الدور الواقف عنده</strong></li>
+              <li><span>تعديل أو حذف أي مرحلة (ص 16):</span><strong>الحد الأدنى 8 لاعبين وإلا تُلغى المرحلة</strong></li>
+            </ul>
+          </div>
+
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--green);font-size:14px;">4. قيود السن، الاشتراك، والاستثناءات — ص 5 وص 15</h4>
+            <ul class="history-list" style="margin-bottom:0;">
+              <li><span>الحد الأدنى للبطولات الرسمية:</span><strong>بلوغ 9 سنوات (أقل من 9 في فعاليات البراعم)</strong></li>
+              <li><span>السن أثناء البطولة:</span><strong>بلوغ السن قبل أو أثناء فترة البطولة يلزم الفئة الأعلى</strong></li>
+              <li><span>عدد المراحل في البطولة الواحدة:</span><strong>مرحلة واحدة فقط (الأساسية أو التالية لها)</strong></li>
+              <li><span>استثناء Top 3 تحت 17 سنة:</span><strong>يحق لهم اللعب في U17 وU19 معاً بنفس البطولة</strong></li>
+              <li><span>شروط مرحلة العمومي:</span><strong>إتمام 15 سنة قبل بدء البطولة بيوم واحد</strong></li>
+              <li><span>البطولات المزدوجة (المعادي/سبورتنج):</span><strong>لا يجوز الاشتراك في بطولتين بنفس الوقت</strong></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="formula-box" style="margin-top:16px;">
+          <h4 style="margin:0 0 8px;color:var(--cyan);font-size:14px;">5. بطولات السيلفر المفتوحة (Silver) — ص 18</h4>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">
+            منفصلة تماماً عن بطولات Gold ولا تؤثر عليها · مراحل <strong>11، 13، 15، 17</strong> فقط · درو رئيسي واحد من 5 أشواط · يُمنع من الاشتراك <strong>أول 24</strong> في (11، 13) و<strong>أول 12</strong> في (15، 17) في تصنيف Gold الصادر أول الشهر. طريقة الحساب: أول 3 بطولات ÷ 3 + السلوك، ومن الرابعة متوسط البطولات + السلوك.
+          </p>
+          <div class="table-wrap">
+            <table class="target-table">
+              <thead>
+                <tr>
+                  <th>البطولة (Silver)</th>
+                  <th>الأول</th>
+                  <th>الثاني</th>
+                  <th>الثالث</th>
+                  <th>الرابع</th>
+                  <th>دور 8</th>
+                  <th>دور 16</th>
+                  <th>32 رئيسي</th>
+                  <th>32 تمهيدي</th>
+                  <th>دور 64</th>
+                  <th>دور 128</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="font-weight:700;">بطولة الجمهورية Silver</td>
+                  <td>3000</td><td>2250</td><td>1685</td><td>1265</td><td>950</td><td>710</td><td>535</td><td>400</td><td>300</td><td>225</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:700;">بطولة سيلفر</td>
+                  <td>1685</td><td>1265</td><td>950</td><td>710</td><td>535</td><td>400</td><td>300</td><td>225</td><td>170</td><td>125</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="formula-box" style="margin-top:14px;margin-bottom:0;">
+          <h4 style="margin:0 0 8px;color:var(--text);font-size:14px;">6. الموسم، القيد، والجزاءات المهمة — ص 5، ص 6، ص 10، ص 13</h4>
+          <ul class="history-list" style="margin-bottom:0;">
+            <li><span>مدة الموسم المحلي:</span><strong>1 يوليو حتى 30 يونيو (تصفير النقاط أول كل موسم)</strong></li>
+            <li><span>فترة التجديد السنوي:</span><strong>1 يوليو حتى 15 أغسطس (غرامة تأخير 200 جنيه بعد 15 أغسطس)</strong></li>
+            <li><span>النظارة الواقية:</span><strong>إجبارية ومعتمدة لجميع الناشئين تحت 19 سنة</strong></li>
+            <li><span>التسجيل المتأخر بعد الإغلاق (ص 15):</span><strong>رسوم 2500 جنيه عبر الإيميل فقط قبل الدرو بـ 12 ساعة (البطولات المنفردة فقط)</strong></li>
+            <li><span>أبرز خصومات نقاط السلوك (ص 10):</span><strong>اعتراض 50/100 · تعدي لفظي 100/150/200 · تعدي بدني 150/200 + إيقاف</strong></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ADMINISTRATION & IMPORT -->
     <section id="tab-admin" class="hidden">
       <div class="card section-pad" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
@@ -408,6 +615,8 @@
         </div>
         <button id="modal-close-btn" class="modal-close" type="button" aria-label="إغلاق">×</button>
       </div>
+
+      <div id="modal-reg-badges" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
 
       <div id="modal-other-cats" class="formula-box hidden" style="border-color:var(--cyan-border);background:var(--cyan-bg);"></div>
 

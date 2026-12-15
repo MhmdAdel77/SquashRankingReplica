@@ -1073,24 +1073,31 @@ const LiveRankingEngine = {
     }
 
     const hardRounds = { QF: true, FOURTH: true, THIRD: true, SECOND: true, FIRST: true };
-    const shouldMoveUpToProtect =
-      Boolean(nextOlderCategoryId) &&
-      (!minRound || (tournamentClass === "CLUB_TIER_2" && (hardRounds[minRound.code] || currentAvg >= 170)));
+    const nextCount = currentCount + 1;
+    const nextDivisor = nextCount <= 4 ? 4 : nextCount <= 8 ? nextCount - 1 : nextCount - 2;
+    const shouldProtectRank =
+      !minRound ||
+      (tournamentClass === "CLUB_TIER_2" && (hardRounds[minRound.code] || currentAvg >= 170));
 
-    if (shouldMoveUpToProtect) {
+    if (shouldProtectRank) {
+      const altText = nextOlderCategoryId
+        ? "عدم الاشتراك فيها تحت " + curLabel + " (أو لعبها في " + nextLabel + ")"
+        : "عدم الاشتراك فيها حفاظاً على الرانك";
       return {
         strategy: "MOVE_UP_PROTECT_RANK",
-        recommendedCategoryId: nextOlderCategoryId,
+        recommendedCategoryId: nextOlderCategoryId || currentCategoryId,
         minRoundToImprove: minRound ? minRound.code : null,
         minRoundLabelAr: minRound ? minRound.label : "",
         minPointsToImprove: minRound ? minRound.points : null,
         adviceAr:
-          "⚡ الأذكى: العب " +
-          nextOlderCategoryId.replace(/_/g, " ") +
-          " (لحماية معدل " +
-          curLabel +
-          (minRound ? "؛ تحتاج " + minRound.label + " في " + curLabel + " حتى لا ينخفض" : "؛ نقاط البطولة أقل من معدلك") +
-          ")",
+          "⚡ الأذكى لحماية الرانك: " +
+          altText +
+          " — عندك " +
+          currentCount +
+          " بطولات (المقسوم عليه سيصبح " +
+          nextDivisor +
+          ")" +
+          (minRound ? " وتحتاج " + minRound.label + "+ حتى لا ينخفض معدلك" : " ونقاط البطولة أقل من معدلك الحالي"),
       };
     }
 
@@ -1303,6 +1310,627 @@ const LiveRankingEngine = {
       currentTournamentCount: historicalEvents.length,
       otherCategories: otherCategories,
       tournaments: upcoming,
+    };
+  },
+
+  /**
+   * Pure seeding calculator for a specific tournament & category (ESF 2026-2027 p. 15 item 9, p. 16 item 14, p. 31):
+   * - Top 16 seeded ENTRANTS start directly in Main Draw R32 (if any Top-16 overall player skips, #17/#18 moves up).
+   * - Fewer than 8 entrants -> cancellationRisk = true (p. 16 item 14).
+   * - 32 or fewer entrants -> directMainDrawOnly = true (no qualifying draw, p. 31).
+   */
+  computeSeedingFromEntrants: function(entrants, rankedRows) {
+    const rows = Array.isArray(rankedRows) ? rankedRows : [];
+    const byPlayerId = {};
+    const byCompactName = {};
+
+    rows.forEach(function(r) {
+      if (r.playerId) byPlayerId[String(r.playerId)] = r;
+      const ck = TournamentSoftwareAdapter.compactArabicKey_(r.playerName || "");
+      if (ck && !byCompactName[ck]) byCompactName[ck] = r;
+    });
+
+    const seenKeys = {};
+    const merged = [];
+    (entrants || []).forEach(function(e) {
+      const pid = String(e.player_id || e.playerId || "").trim();
+      const rawName = String(e.player_name || e.playerName || "").trim();
+      if (!pid && !rawName) return;
+      const ck = TournamentSoftwareAdapter.compactArabicKey_(rawName);
+      const dedupeKey = pid || ck;
+      if (seenKeys[dedupeKey]) return;
+      seenKeys[dedupeKey] = true;
+
+      const matched = (pid && byPlayerId[pid]) || (ck && byCompactName[ck]) || null;
+      merged.push({
+        entrantId: e.entrant_id || e.entrantId || "",
+        playerId: matched ? matched.playerId : pid,
+        federationPlayerCode: matched ? matched.federationPlayerCode : "",
+        playerName: matched ? matched.playerName : rawName,
+        clubName: matched ? matched.clubName : String(e.club_name || e.clubName || ""),
+        birthDate: matched ? matched.birthDate : "",
+        overallRank: matched && matched.currentRank !== null && matched.currentRank !== undefined
+          ? Number(matched.currentRank)
+          : null,
+        provisionalScore: matched && matched.provisionalScore !== null && matched.provisionalScore !== undefined
+          ? Number(matched.provisionalScore)
+          : null,
+        sourceSeedText: String(e.seed_text || e.seedText || "").trim(),
+        matchedToRanking: Boolean(matched),
+      });
+    });
+
+    merged.sort(function(a, b) {
+      const ra = a.overallRank !== null ? a.overallRank : 999999;
+      const rb = b.overallRank !== null ? b.overallRank : 999999;
+      if (ra !== rb) return ra - rb;
+      return String(a.playerName || "").localeCompare(String(b.playerName || ""), "ar");
+    });
+
+    const totalEntrants = merged.length;
+    const cancellationRisk = totalEntrants > 0 && totalEntrants < 8;
+    const directMainDrawOnly = totalEntrants > 0 && totalEntrants <= 32;
+    let promotedToTop16Count = 0;
+
+    const seededRows = merged.map(function(item, idx) {
+      const seed = idx + 1;
+      const isDirectMd32 = directMainDrawOnly || seed <= 16;
+      const promotedIntoTop16 = !directMainDrawOnly && seed <= 16 && item.overallRank !== null && item.overallRank > 16;
+      if (promotedIntoTop16) promotedToTop16Count++;
+
+      let seedTier = "129/256";
+      if (seed <= 16) seedTier = "1/16";
+      else if (seed <= 32) seedTier = "17/32";
+      else if (seed <= 64) seedTier = "33/64";
+      else if (seed <= 128) seedTier = "65/128";
+
+      let drawPlacementAr = "تصفيات تمهيدي (" + seedTier + ")";
+      if (directMainDrawOnly) {
+        drawPlacementAr = "✓ دور رئيسي مباشر (≤ 32 مشارك)";
+      } else if (promotedIntoTop16) {
+        drawPlacementAr = "✓ 32 رئيسي مباشر (ترقّى من #" + item.overallRank + " لغياب مصنفين)";
+      } else if (seed <= 16) {
+        drawPlacementAr = "✓ 32 رئيسي مباشر (أول 16 مصنف)";
+      }
+
+      return Object.assign({}, item, {
+        tournamentSeed: seed,
+        seedTier: seedTier,
+        isDirectMd32: isDirectMd32,
+        promotedIntoTop16: promotedIntoTop16,
+        drawPlacement: isDirectMd32 ? "DIRECT_MD_R32" : "QUALIFYING",
+        drawPlacementAr: drawPlacementAr,
+      });
+    });
+
+    // Also identify Top-16 overall players who did NOT enter this tournament
+    const enteredIds = {};
+    seededRows.forEach(function(r) {
+      if (r.playerId) enteredIds[String(r.playerId)] = true;
+    });
+    const skippedTop16 = rows
+      .filter(function(r) {
+        return r.currentRank !== null && Number(r.currentRank) <= 16 && !enteredIds[String(r.playerId)];
+      })
+      .map(function(r) {
+        return {
+          overallRank: Number(r.currentRank),
+          playerId: r.playerId,
+          playerName: r.playerName,
+          clubName: r.clubName || "",
+        };
+      });
+
+    return {
+      totalEntrants: totalEntrants,
+      directMainDrawCutoff: directMainDrawOnly ? totalEntrants : Math.min(16, totalEntrants),
+      cancellationRisk: cancellationRisk,
+      directMainDrawOnly: directMainDrawOnly,
+      promotedToTop16Count: promotedToTop16Count,
+      skippedTop16: skippedTop16,
+      rows: seededRows,
+    };
+  },
+
+  /**
+   * Stores tournament entrants pulled from TournamentSoftware (/sport/events.aspx & event.aspx)
+   * into the TournamentEntrants sheet, replacing prior snapshot for the same tournament.
+   */
+  ingestTournamentEntrants: function(tournamentId, rawEntrants, options) {
+    const tid = String(tournamentId || "").trim();
+    if (!tid) throw new Error("tournamentId is required.");
+    const opts = options || {};
+    const list = Array.isArray(rawEntrants) ? rawEntrants : [];
+    const now = Database.nowIso();
+
+    return Database.withLock(function() {
+      const sheetName = APP.SHEETS.TOURNAMENT_ENTRANTS || "TournamentEntrants";
+      const ss = Database.appSpreadsheet();
+      if (!ss.getSheetByName(sheetName)) {
+        Database.ensureSchema(sheetName);
+      }
+
+      const players = Database.records(APP.SHEETS.PLAYERS, { useCache: true });
+      const byName = {};
+      const byCompact = {};
+      players.forEach(function(p) {
+        const nk = normalizePlayerNameKey_(p.full_name || "");
+        const ck = TournamentSoftwareAdapter.compactArabicKey_(p.full_name || "");
+        if (nk && !byName[nk]) byName[nk] = p;
+        if (ck && !byCompact[ck]) byCompact[ck] = p;
+      });
+
+      const existing = Database.records(sheetName, { useCache: false });
+      const kept = existing.filter(function(r) {
+        return String(r.tournament_id || "") !== tid;
+      });
+
+      const seen = {};
+      const newRows = [];
+      let matchedCount = 0;
+
+      list.forEach(function(e) {
+        const catId = TournamentSoftwareAdapter.normalizeCategoryCode_(e.categoryId || e.category_id || "");
+        const pName = String(e.playerName || e.player_name || "").trim();
+        if (!catId || !pName) return;
+
+        const nk = normalizePlayerNameKey_(pName);
+        const ck = TournamentSoftwareAdapter.compactArabicKey_(pName);
+        const dedupeKey = tid + "|" + catId + "|" + (ck || nk);
+        if (seen[dedupeKey]) return;
+        seen[dedupeKey] = true;
+
+        const matched = byName[nk] || byCompact[ck] || null;
+        if (matched) matchedCount++;
+
+        newRows.push({
+          entrant_id: "ENT_" + tid + "_" + catId + "_" + (matched ? matched.player_id : (ck || nk).slice(0, 24)),
+          tournament_id: tid,
+          category_id: catId,
+          player_id: matched ? matched.player_id : "",
+          player_name: pName,
+          club_name: String(e.clubName || e.club_name || ""),
+          seed_text: String(e.seedText || e.seed_text || ""),
+          source_url: String(e.sourceUrl || e.source_url || opts.sourceUrl || ""),
+          synced_at: now,
+        });
+      });
+
+      Database.replaceTable(sheetName, kept.concat(newRows));
+      return {
+        ok: true,
+        tournamentId: tid,
+        received: list.length,
+        stored: newRows.length,
+        matchedPlayers: matchedCount,
+        syncedAt: now,
+      };
+    });
+  },
+
+  /**
+   * Returns actual tournament seeding for (tournamentId, categoryId) based on stored TournamentEntrants
+   * cross-referenced against ESLI's live ranking table.
+   */
+  getTournamentSeeding: function(params) {
+    params = params || {};
+    const tid = String(params.tournamentId || this.DEFAULT_ACTIVE_TOURNAMENT_ID).trim();
+    const catId = String(params.categoryId || "BS_U11").trim().toUpperCase();
+    const sheetName = APP.SHEETS.TOURNAMENT_ENTRANTS || "TournamentEntrants";
+
+    let entrants = [];
+    try {
+      const ss = Database.appSpreadsheet();
+      if (ss.getSheetByName(sheetName)) {
+        entrants = Database.records(sheetName, { useCache: false }).filter(function(r) {
+          return String(r.tournament_id || "") === tid &&
+            String(r.category_id || "").trim().toUpperCase() === catId;
+        });
+      }
+    } catch (err) {
+      entrants = [];
+    }
+
+    const liveData = this.getLiveRankingTable({
+      tournamentId: tid,
+      categoryId: catId,
+      showOverAge: false,
+    });
+
+    const seeding = this.computeSeedingFromEntrants(entrants, liveData.rows || []);
+    const syncedAt = entrants.length ? (entrants[0].synced_at || "") : "";
+    const sourceUrl = entrants.length ? (entrants[0].source_url || "") : "";
+
+    return Object.assign(
+      {
+        ok: true,
+        tournamentId: tid,
+        categoryId: catId,
+        syncedAt: syncedAt,
+        sourceUrl: sourceUrl,
+      },
+      seeding
+    );
+  },
+
+  /**
+   * Pure analyzer for a single uploaded/pasted pre-registration entrants sheet (Excel / PDF / CSV).
+   * Matches entrants by federation code OR normalized Arabic name against the category ranking table,
+   * inserts targetPlayer hypothetically if not yet listed, and calculates projected seed, Direct MD32,
+   * strength of field, realistic round, and projected ranking impact.
+   */
+  analyzeSingleEntrantSheet_: function(sheetInput, rankedRows, targetPlayer, rules) {
+    const rows = Array.isArray(rankedRows) ? rankedRows : [];
+    const byCode = {};
+    const byCompact = {};
+    rows.forEach(function(r) {
+      const code = String(r.federationPlayerCode || "").trim();
+      if (code) byCode[code] = r;
+      const ck = TournamentSoftwareAdapter.compactArabicKey_(r.playerName || "");
+      if (ck && !byCompact[ck]) byCompact[ck] = r;
+    });
+
+    const rawEntries = Array.isArray(sheetInput.rawEntries) ? sheetInput.rawEntries : [];
+    const matchedEntrants = [];
+    const seenIds = {};
+    const unmatchedSample = [];
+    let unmatchedCount = 0;
+
+    rawEntries.forEach(function(entry) {
+      const rawCode = String(entry.code || "").replace(/\D+/g, "").trim();
+      const rawName = String(entry.name || "").trim();
+      if (!rawCode && !rawName) return;
+
+      let matched = (rawCode && byCode[rawCode]) || null;
+      if (!matched && rawName) {
+        const ck = TournamentSoftwareAdapter.compactArabicKey_(rawName);
+        if (ck && byCompact[ck]) matched = byCompact[ck];
+      }
+
+      if (matched) {
+        if (!seenIds[matched.playerId]) {
+          seenIds[matched.playerId] = true;
+          matchedEntrants.push({
+            player_id: matched.playerId,
+            player_name: matched.playerName,
+            club_name: matched.clubName || "",
+          });
+        }
+      } else {
+        // Keep unranked/new entrants in total count so draw size & <=32 / <8 rules stay accurate
+        const cleanLabel = rawName || rawCode;
+        const ck = TournamentSoftwareAdapter.compactArabicKey_(cleanLabel);
+        const uKey = "UNRANKED_" + (ck || rawCode);
+        if (!seenIds[uKey]) {
+          seenIds[uKey] = true;
+          matchedEntrants.push({
+            player_id: "",
+            player_name: cleanLabel,
+            club_name: String(entry.club || ""),
+          });
+          unmatchedCount++;
+          if (unmatchedSample.length < 15) unmatchedSample.push(cleanLabel);
+        }
+      }
+    });
+
+    // Ensure targetPlayer is included in the hypothetical entrant pool for projection
+    let targetWasInSheet = false;
+    if (targetPlayer) {
+      if (seenIds[targetPlayer.playerId]) {
+        targetWasInSheet = true;
+      } else {
+        seenIds[targetPlayer.playerId] = true;
+        matchedEntrants.push({
+          player_id: targetPlayer.playerId,
+          player_name: targetPlayer.playerName,
+          club_name: targetPlayer.clubName || "",
+        });
+      }
+    }
+
+    const seeding = this.computeSeedingFromEntrants(matchedEntrants, rows);
+    const tournamentClass = String(sheetInput.tournamentClass || "CLUB_TIER_1").toUpperCase();
+
+    let top8Count = 0;
+    let top16Count = 0;
+    let top32Count = 0;
+    seeding.rows.forEach(function(r) {
+      if (r.overallRank !== null) {
+        if (r.overallRank <= 8) top8Count++;
+        if (r.overallRank <= 16) top16Count++;
+        if (r.overallRank <= 32) top32Count++;
+      }
+    });
+
+    let targetSummary = null;
+    if (targetPlayer) {
+      const targetRow = seeding.rows.find(function(r) {
+        return String(r.playerId) === String(targetPlayer.playerId);
+      });
+      if (targetRow) {
+        const seed = targetRow.tournamentSeed;
+        const playersAbove = seeding.rows
+          .filter(function(r) { return r.tournamentSeed < seed; })
+          .map(function(r) {
+            return {
+              tournamentSeed: r.tournamentSeed,
+              overallRank: r.overallRank,
+              playerName: r.playerName,
+              clubName: r.clubName,
+            };
+          });
+
+        let realisticRoundCode = "R64";
+        let realisticRoundLabelAr = "دور الـ 64";
+        if (seed <= 4) {
+          realisticRoundCode = "FOURTH";
+          realisticRoundLabelAr = "المربع الذهبي / كأس (1–4)";
+        } else if (seed <= 8) {
+          realisticRoundCode = "QF";
+          realisticRoundLabelAr = "دور الـ 8 (ربع النهائي)";
+        } else if (seed <= 16) {
+          realisticRoundCode = "R16";
+          realisticRoundLabelAr = "دور الـ 16";
+        } else if (seed <= 32) {
+          realisticRoundCode = "MD_R32";
+          realisticRoundLabelAr = "دور الـ 32 الرئيسي";
+        } else if (seed <= 64) {
+          realisticRoundCode = "PRELIM_R32";
+          realisticRoundLabelAr = "دور الـ 32 التمهيدي";
+        }
+
+        const floorRoundCode = targetRow.isDirectMd32
+          ? "MD_R32"
+          : (seeding.totalEntrants <= 64 ? "PRELIM_R32" : "R64");
+
+        const ptsRealisticRes = TournamentPointsService.getPoints({
+          tournamentClass: tournamentClass,
+          roundCode: realisticRoundCode,
+          pointsTableId: TournamentPointsService.GOLD_TABLE_ID,
+          matchStatus: APP.MATCH_STATUSES.COMPLETED,
+        });
+        const ptsFloorRes = TournamentPointsService.getPoints({
+          tournamentClass: tournamentClass,
+          roundCode: floorRoundCode,
+          pointsTableId: TournamentPointsService.GOLD_TABLE_ID,
+          matchStatus: APP.MATCH_STATUSES.COMPLETED,
+        });
+        const realisticPoints = ptsRealisticRes.points !== null ? ptsRealisticRes.points : 0;
+        const floorPoints = ptsFloorRes.points !== null ? ptsFloorRes.points : 0;
+
+        // Project new score & rank at realistic round
+        const baseEvents = (targetPlayer.historicalEvents || []).slice();
+        if (targetPlayer.maadiPoints !== null && targetPlayer.maadiPoints !== undefined) {
+          baseEvents.push({
+            tournamentId: "CAL_2026_MAADI_CLUB",
+            name: "بطولة نادي المعادي 26-27",
+            points: targetPlayer.maadiPoints,
+            countsTowardRanking: true,
+          });
+        }
+        if (targetPlayer.addedPoints !== null && targetPlayer.addedPoints !== undefined) {
+          baseEvents.push({
+            tournamentId: "CURRENT_ACTIVE",
+            name: "Current Active",
+            points: targetPlayer.addedPoints,
+            countsTowardRanking: true,
+          });
+        }
+        const simCalc = RankingRulesEngine.calculateWithProvisionalTournament({
+          historicalTournaments: baseEvents,
+          provisionalTournament: {
+            tournamentId: "ADVISORY_EVENT",
+            name: sheetInput.name || "البطولة المقترحة",
+            points: realisticPoints,
+            countsTowardRanking: true,
+          },
+          conductPoints: targetPlayer.conductPoints || 500,
+          rules: rules,
+        });
+        const projectedScore = simCalc.provisional.finalRankingScore;
+        let better = 0;
+        rows.forEach(function(other) {
+          if (other.playerId === targetPlayer.playerId) return;
+          if (Number(other.provisionalScore || 0) > projectedScore) better++;
+        });
+        const projectedRank = better + 1;
+
+        targetSummary = {
+          playerId: targetPlayer.playerId,
+          playerName: targetPlayer.playerName,
+          overallRank: targetPlayer.currentRank,
+          currentScore: targetPlayer.provisionalScore,
+          targetWasInSheet: targetWasInSheet,
+          tournamentSeed: seed,
+          isDirectMd32: targetRow.isDirectMd32,
+          promotedIntoTop16: targetRow.promotedIntoTop16,
+          drawPlacementAr: targetRow.drawPlacementAr,
+          playersAboveCount: playersAbove.length,
+          playersAboveSample: playersAbove.slice(0, 20),
+          floorRoundCode: floorRoundCode,
+          floorPoints: floorPoints,
+          realisticRoundCode: realisticRoundCode,
+          realisticRoundLabelAr: realisticRoundLabelAr,
+          realisticPoints: realisticPoints,
+          projectedScore: projectedScore,
+          scoreDelta: Math.round((projectedScore - Number(targetPlayer.provisionalScore || 0)) * 100) / 100,
+          projectedRank: projectedRank,
+          rankDelta: (targetPlayer.currentRank || projectedRank) - projectedRank,
+        };
+      }
+    }
+
+    return {
+      name: String(sheetInput.name || "البطولة").trim(),
+      tournamentClass: tournamentClass,
+      totalEntrants: seeding.totalEntrants,
+      matchedToRankingCount: seeding.totalEntrants - unmatchedCount,
+      unmatchedCount: unmatchedCount,
+      unmatchedSample: unmatchedSample,
+      cancellationRisk: seeding.cancellationRisk,
+      directMainDrawOnly: seeding.directMainDrawOnly,
+      promotedToTop16Count: seeding.promotedToTop16Count,
+      top8Count: top8Count,
+      top16Count: top16Count,
+      top32Count: top32Count,
+      skippedTop16Count: seeding.skippedTop16.length,
+      target: targetSummary,
+      topSeededPreview: seeding.rows.slice(0, 24),
+    };
+  },
+
+  /**
+   * Pure A-vs-B comparison engine for two simultaneous tournaments.
+   */
+  compareEntrantSheets_: function(analysisA, analysisB) {
+    if (!analysisA || !analysisB) return null;
+    const tA = analysisA.target;
+    const tB = analysisB.target;
+    if (!tA || !tB) {
+      // Field-strength only comparison (no specific player selected)
+      const weaker = analysisA.top16Count <= analysisB.top16Count ? analysisA : analysisB;
+      const stronger = weaker === analysisA ? analysisB : analysisA;
+      return {
+        recommendedSide: weaker === analysisA ? "A" : "B",
+        recommendedName: weaker.name,
+        headlineAr: "الأقل ازدحاماً بالمصنفين: " + weaker.name,
+        reasonsAr: [
+          weaker.name + ": " + weaker.top16Count + " من أول 16 عام (إجمالي " + weaker.totalEntrants + " مشارك).",
+          stronger.name + ": " + stronger.top16Count + " من أول 16 عام (إجمالي " + stronger.totalEntrants + " مشارك).",
+        ],
+      };
+    }
+
+    function scoreOption(an, t) {
+      let s = 0;
+      if (an.cancellationRisk) s -= 60;
+      if (t.isDirectMd32) s += 45;
+      if (t.tournamentSeed <= 4) s += 30;
+      else if (t.tournamentSeed <= 8) s += 16;
+      else if (t.tournamentSeed <= 16) s += 8;
+      s += (t.projectedScore || 0) * 0.08;
+      s += (t.floorPoints || 0) * 0.12;
+      s -= t.playersAboveCount * 1.5;
+      return Math.round(s * 100) / 100;
+    }
+
+    const scoreA = scoreOption(analysisA, tA);
+    const scoreB = scoreOption(analysisB, tB);
+    let recommendedSide = "TIE";
+    let recommendedName = "متكافئتان";
+    if (scoreA > scoreB + 2) {
+      recommendedSide = "A";
+      recommendedName = analysisA.name;
+    } else if (scoreB > scoreA + 2) {
+      recommendedSide = "B";
+      recommendedName = analysisB.name;
+    }
+
+    const winAn = recommendedSide === "B" ? analysisB : analysisA;
+    const winT = recommendedSide === "B" ? tB : tA;
+    const loseAn = recommendedSide === "B" ? analysisA : analysisB;
+    const loseT = recommendedSide === "B" ? tA : tB;
+
+    const reasons = [];
+    if (winT.isDirectMd32 && !loseT.isDirectMd32) {
+      reasons.push(
+        "في " + winAn.name + " تدخل دور الـ 32 الرئيسي مباشرةً (تصنيف #" + winT.tournamentSeed + " — مضمون " + winT.floorPoints + " نقطة بدون تصفيات)، بينما في " + loseAn.name + " تبدأ من التصفيات (تصنيف #" + loseT.tournamentSeed + ")."
+      );
+    } else {
+      reasons.push(
+        "تصنيفك المتوقع في " + winAn.name + " هو #" + winT.tournamentSeed + " (" + winT.playersAboveCount + " لاعب أعلى منك)، مقابل #" + loseT.tournamentSeed + " في " + loseAn.name + " (" + loseT.playersAboveCount + " لاعب أعلى منك)."
+      );
+    }
+    if (winT.tournamentSeed <= 4) {
+      reasons.push("🏆 فرصة حقيقية للكأس (المربع الذهبي 1–4) في " + winAn.name + "!");
+    }
+    reasons.push(
+      "الدور المتوقع في " + winAn.name + ": " + winT.realisticRoundLabelAr + " (" + winT.realisticPoints + " نقطة → معدل متوقع " + winT.projectedScore.toFixed(2) + " / رانك #" + winT.projectedRank + ")، مقابل " + loseT.realisticRoundLabelAr + " في " + loseAn.name + " (معدل " + loseT.projectedScore.toFixed(2) + " / رانك #" + loseT.projectedRank + ")."
+    );
+    if (loseAn.cancellationRisk) {
+      reasons.push("⚠️ تحذير: " + loseAn.name + " بها أقل من 8 لاعبين (مهددة بالإلغاء حسب اللائحة ص 16).");
+    }
+
+    return {
+      recommendedSide: recommendedSide,
+      recommendedName: recommendedName,
+      scoreA: scoreA,
+      scoreB: scoreB,
+      headlineAr:
+        recommendedSide === "TIE"
+          ? "البطولتان متقاربتان جداً — اختر الأنسب جغرافياً"
+          : "🏆 الأفضل لك: " + recommendedName,
+      reasonsAr: reasons,
+    };
+  },
+
+  /**
+   * Public advisory endpoint for pre-registration PDF/Excel entrant sheet analysis & A-vs-B comparison.
+   */
+  analyzeEntrantSheetComparison: function(params) {
+    params = params || {};
+    const categoryId = String(params.categoryId || "BS_U11").trim().toUpperCase();
+    const tournamentId = params.tournamentId || this.DEFAULT_ACTIVE_TOURNAMENT_ID;
+    const targetQuery = String(params.targetPlayerQuery || "").trim();
+
+    const liveData = this.getLiveRankingTable({
+      tournamentId: tournamentId,
+      categoryId: categoryId,
+      showOverAge: false,
+    });
+    const rankedRows = liveData.rows || [];
+    const rules = RankingRulesEngine.loadSeasonRules(liveData.seasonId);
+
+    let targetPlayer = null;
+    if (targetQuery) {
+      const qDigits = targetQuery.replace(/\D+/g, "");
+      const qCompact = TournamentSoftwareAdapter.compactArabicKey_(targetQuery);
+      targetPlayer =
+        rankedRows.find(function(r) {
+          if (qDigits && String(r.federationPlayerCode) === qDigits) return true;
+          if (String(r.playerId) === targetQuery) return true;
+          return qCompact && TournamentSoftwareAdapter.compactArabicKey_(r.playerName) === qCompact;
+        }) ||
+        rankedRows.find(function(r) {
+          return qCompact && TournamentSoftwareAdapter.compactArabicKey_(r.playerName).indexOf(qCompact) !== -1;
+        }) ||
+        null;
+    }
+
+    const analysisA = params.tournamentA && Array.isArray(params.tournamentA.rawEntries) && params.tournamentA.rawEntries.length
+      ? this.analyzeSingleEntrantSheet_(params.tournamentA, rankedRows, targetPlayer, rules)
+      : null;
+
+    const analysisB = params.tournamentB && Array.isArray(params.tournamentB.rawEntries) && params.tournamentB.rawEntries.length
+      ? this.analyzeSingleEntrantSheet_(params.tournamentB, rankedRows, targetPlayer, rules)
+      : null;
+
+    if (!analysisA && !analysisB) {
+      return { ok: false, error: "يرجى رفع شيت مشاركين (Excel / PDF) أو لصق أسماء/أكواد المشاركين لبطولة واحدة على الأقل." };
+    }
+
+    const comparison = analysisA && analysisB
+      ? this.compareEntrantSheets_(analysisA, analysisB)
+      : null;
+
+    return {
+      ok: true,
+      categoryId: categoryId,
+      targetFound: Boolean(targetPlayer),
+      targetPlayer: targetPlayer
+        ? {
+            playerId: targetPlayer.playerId,
+            federationPlayerCode: targetPlayer.federationPlayerCode,
+            playerName: targetPlayer.playerName,
+            clubName: targetPlayer.clubName,
+            currentRank: targetPlayer.currentRank,
+            provisionalScore: targetPlayer.provisionalScore,
+          }
+        : null,
+      tournamentA: analysisA,
+      tournamentB: analysisB,
+      comparison: comparison,
     };
   },
 };

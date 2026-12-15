@@ -93,6 +93,7 @@ const RankingRulesEngine = {
             ? null
             : Number(item.points),
         countsTowardRanking: item.countsTowardRanking !== false,
+        nonDroppable: Boolean(item.nonDroppable || item.isFirstMatchWalkover),
         date: item.date || "",
         isProvisional: Boolean(item.isProvisional),
       };
@@ -141,17 +142,22 @@ const RankingRulesEngine = {
       }
     }
 
-    // Sort ascending deterministically to identify the lowest-scoring tournaments to exclude.
-    const sortedAsc = eligibleTournaments.slice().sort(function(a, b) {
-      if (a.points !== b.points) return a.points - b.points;
-      if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
-      return String(a.tournamentId).localeCompare(String(b.tournamentId));
-    });
+    // Sort ascending deterministically to identify the lowest-scoring DROPPABLE tournaments.
+    // Official ESF Regulations p.15 item 6: First-match W.O. (0 pts, nonDroppable=true) can NEVER be dropped.
+    const droppableAsc = eligibleTournaments
+      .filter(function(t) { return !t.nonDroppable; })
+      .sort(function(a, b) {
+        if (a.points !== b.points) return a.points - b.points;
+        if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
+        return String(a.tournamentId).localeCompare(String(b.tournamentId));
+      });
+    const nonDroppableList = eligibleTournaments.filter(function(t) { return t.nonDroppable; });
 
-    const excludedLowest = sortedAsc.slice(0, dropCount).map(function(t) {
+    const actualDropCount = Math.min(dropCount, droppableAsc.length);
+    const excludedLowest = droppableAsc.slice(0, actualDropCount).map(function(t) {
       return Object.assign({}, t, { exclusionReason: "LOWEST_TOURNAMENT_DROPPED" });
     });
-    const countedTournaments = sortedAsc.slice(dropCount);
+    const countedTournaments = droppableAsc.slice(actualDropCount).concat(nonDroppableList);
 
     if (ruleApplied === "RULE_B_FIVE_TO_EIGHT") {
       divisor = this.resolveDivisor_(

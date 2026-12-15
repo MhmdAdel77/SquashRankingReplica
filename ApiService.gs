@@ -190,6 +190,15 @@ function apiGetPlayerPlannedEligibility(params) {
   }
 }
 
+function apiGetTournamentSeeding(params) {
+  try {
+    return LiveRankingEngine.getTournamentSeeding(params || {});
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}
+
 function apiGetTargetRoundTable(params) {
   try {
     return LiveRankingEngine.getTargetRoundTable(params || {});
@@ -371,6 +380,19 @@ function apiSyncOfficialSource(adminPin) {
   try {
     SecurityService.requireRole(APP.ROLES.ADMIN, "apiSyncOfficialSource", adminPin);
     return SourceSyncService.syncOfficialSource({});
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}
+
+/**
+ * Public pre-registration advisory endpoint: analyzes 1 or 2 uploaded PDF/Excel entrant sheets
+ * to project draw seed, Top-16 direct MD32, realistic round, and A-vs-B recommendation.
+ */
+function apiAnalyzeEntrantSheets(params) {
+  try {
+    return LiveRankingEngine.analyzeEntrantSheetComparison(params || {});
   } catch (error) {
     console.error(error);
     return { ok: false, error: error.message };

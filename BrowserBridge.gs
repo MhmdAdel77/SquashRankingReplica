@@ -300,6 +300,17 @@ function doPost(e) {
           });
         result = { ok: true, tournaments: list };
       }
+    } else if (body && body.mode === "entrants_batch") {
+      const expected = PropertiesService.getScriptProperties().getProperty("BRIDGE_TOKEN");
+      if (!expected || body.token !== expected) {
+        result = { ok: false, error: "Invalid token." };
+      } else {
+        result = LiveRankingEngine.ingestTournamentEntrants(
+          body.tournamentId,
+          body.entrants || [],
+          { sourceUrl: body.sourceUrl || "" }
+        );
+      }
     } else if (body && body.mode === "matches_batch") {
       const expected = PropertiesService.getScriptProperties().getProperty("BRIDGE_TOKEN");
       if (!expected || body.token !== expected) {

@@ -500,9 +500,138 @@ async function discoverTournamentDaysFromPage(context, tournament) {
   }
 }
 
+function normalizeEventCategoryName(raw) {
+  const s = String(raw || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!s || /MASTER|VETERAN|35\+|40\+|45\+|50\+|55\+|60\+|DOUBLE/i.test(s)) return "";
+  const m = s.match(/\b(BS|GS|BOYS|GIRLS|BU|GU|B|G)\s*[-]?\s*U?\s*(11|13|15|17|19|23)\b/);
+  if (m) {
+    const prefix = m[1].startsWith("G") ? "GS" : "BS";
+    return prefix + "_U" + m[2];
+  }
+  if (/\b(MS|MEN'?S?\s*SINGLES?|MEN)\b/.test(s) && !/WOMEN/.test(s)) return "MS";
+  if (/\b(WS|WOMEN'?S?\s*SINGLES?|WOMEN|LADIES)\b/.test(s)) return "WS";
+  return "";
+}
+
+/**
+ * Extracts published tournament entrants per category from TournamentSoftware
+ * (/sport/events.aspx?id={GUID} -> /sport/event.aspx?id={GUID}&event={N}).
+ */
+async function extractTournamentEntrants(context, tournament) {
+  const eventsUrl = `https://www.tournamentsoftware.com/sport/events.aspx?id=${tournament.guid}`;
+  const page = await context.newPage();
+  const entrants = [];
+  try {
+    await page.goto(eventsUrl, { waitUntil: "networkidle", timeout: 30000 });
+    if (await detectAntiBotChallenge(page)) {
+      throw new Error("BLOCKED_ANTI_BOT: CAPTCHA or anti-bot challenge detected on events page; halting.");
+    }
+    const consent = await handleCookieConsentIfPresent(page, context);
+    if (consent.consentNeeded) {
+      await page.goto(eventsUrl, { waitUntil: "networkidle", timeout: 30000 });
+    }
+
+    const eventLinks = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll('a[href*="event.aspx"]'))
+        .map((a) => ({
+          href: a.href,
+          text: (a.textContent || "").trim(),
+        }))
+        .filter((x) => x.href && x.text);
+    });
+
+    const seenEventUrls = new Set();
+    const targets = [];
+    for (const link of eventLinks) {
+      const catId = normalizeEventCategoryName(link.text);
+      if (!catId || seenEventUrls.has(link.href)) continue;
+      seenEventUrls.add(link.href);
+      targets.push({ catId, url: link.href });
+    }
+
+    for (const target of targets) {
+      try {
+        await page.goto(target.url, { waitUntil: "networkidle", timeout: 25000 });
+        if (await detectAntiBotChallenge(page)) {
+          throw new Error("BLOCKED_ANTI_BOT: CAPTCHA detected on event entries page; halting.");
+        }
+        const rows = await page.evaluate(() => {
+          const out = [];
+          const trs = Array.from(document.querySelectorAll("table.ruler tbody tr, table.admintable tbody tr, table tbody tr"));
+          for (const tr of trs) {
+            const pLink = tr.querySelector('a[href*="player.aspx"], a[href*="/player/"]');
+            if (!pLink) continue;
+            const rawName = (pLink.textContent || "").trim();
+            if (!rawName) continue;
+            const clubLink = tr.querySelector('a[href*="club.aspx"]');
+            const clubName = clubLink ? (clubLink.textContent || "").trim() : "";
+            const cells = Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim());
+            const seedCell = cells.find((c) => /^\d+(\/\d+)?$/.test(c)) || "";
+            out.push({ rawName, clubName, seedText: seedCell });
+          }
+          if (out.length > 0) return out;
+
+          // Fallback: modern list layout (.list__item or player links)
+          const pLinks = Array.from(document.querySelectorAll('a[href*="player.aspx"], a[href*="/player/"]'));
+          for (const a of pLinks) {
+            const rawName = (a.textContent || "").trim();
+            if (rawName) out.push({ rawName, clubName: "", seedText: "" });
+          }
+          return out;
+        });
+
+        for (const r of rows) {
+          const cleanName = r.rawName
+            .replace(/\r?\n[\s\S]*$/, "")
+            .replace(/\[[^\]]*\]/g, "")
+            .replace(/\s+-\s+[\s\S]*$/, "")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!cleanName) continue;
+          entrants.push({
+            categoryId: target.catId,
+            playerName: cleanName,
+            clubName: r.clubName || "",
+            seedText: r.seedText || "",
+            sourceUrl: target.url,
+          });
+        }
+      } catch (eventErr) {
+        if (/BLOCKED_ANTI_BOT/i.test(String(eventErr.message || ""))) throw eventErr;
+      }
+    }
+    return { ok: true, sourceUrl: eventsUrl, categoriesFound: targets.length, entrants };
+  } catch (err) {
+    return { ok: false, sourceUrl: eventsUrl, error: err.message, entrants };
+  } finally {
+    await page.close();
+  }
+}
+
+async function pushEntrantsToEsli(tournamentId, entrants, sourceUrl) {
+  const endpoint = process.env.ESLI_WEBAPP_URL || fileConfig.webAppUrl;
+  const token = process.env.ESLI_BRIDGE_TOKEN || fileConfig.bridgeToken;
+  if (!endpoint || !token) {
+    return { ok: false, skipped: true, reason: "ESLI_WEBAPP_URL or ESLI_BRIDGE_TOKEN not set." };
+  }
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({
+      token,
+      mode: "entrants_batch",
+      tournamentId,
+      sourceUrl: sourceUrl || "",
+      entrants,
+    }),
+  });
+  return res.json();
+}
+
 async function runSyncOnce(options) {
   const opts = options || {};
   const liveOnly = Boolean(opts.liveOnly);
+  const entrantsOnly = Boolean(opts.entrantsOnly);
   const todayYmd = getCairoTodayYmd(0);
   const yesterdayYmd = getCairoTodayYmd(-1);
   const tomorrowYmd = getCairoTodayYmd(1);
@@ -516,7 +645,33 @@ async function runSyncOnce(options) {
     const context = await openAutomationContext(browser);
     for (const trn of tournaments) {
       const endYmd = String(trn.endDate || "").replace(/-/g, "");
-      if (liveOnly && endYmd && endYmd < yesterdayYmd && trn.status !== "ACTIVE") {
+      if (liveOnly && !entrantsOnly && endYmd && endYmd < yesterdayYmd && trn.status !== "ACTIVE") {
+        continue;
+      }
+
+      // On full sweep or entrantsOnly, also pull published entrants for seeding (Top-16 direct MD32)
+      let entrantsPushRes = null;
+      let entrantsCount = 0;
+      if ((!liveOnly || entrantsOnly) && trn.guid) {
+        const entRes = await extractTournamentEntrants(context, trn);
+        entrantsCount = entRes.entrants.length;
+        if (entrantsCount > 0) {
+          entrantsPushRes = await pushEntrantsToEsli(trn.tournamentId, entRes.entrants, entRes.sourceUrl);
+        } else {
+          entrantsPushRes = { ok: entRes.ok, stored: 0, note: entRes.error || "No entrants published yet." };
+        }
+      }
+
+      if (entrantsOnly) {
+        const record = {
+          mode: "ENTRANTS_ONLY",
+          tournamentId: trn.tournamentId,
+          name: trn.name,
+          entrantsCount,
+          entrantsPushRes,
+        };
+        appendSyncLog(record);
+        summary.push(record);
         continue;
       }
 
@@ -547,6 +702,8 @@ async function runSyncOnce(options) {
         tournamentId: trn.tournamentId,
         name: trn.name,
         totalExtracted: allMatches.length,
+        entrantsCount,
+        entrantsPushRes,
         dayStats,
         pushRes,
       };
@@ -564,6 +721,8 @@ async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--test")) {
     await runAcceptanceTest();
+  } else if (args.includes("--entrants")) {
+    await runSyncOnce({ entrantsOnly: true });
   } else if (args.includes("--live")) {
     await runSyncOnce({ liveOnly: true });
   } else if (args.includes("--watch")) {

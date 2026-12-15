@@ -215,4 +215,88 @@ const AgeEligibilityService = {
       checkDate: endIso,
     };
   },
+
+  /**
+   * Official ESF Regulations p.18: Silver Open tournaments eligibility.
+   * - U11 / U13: Top 24 in Gold ranking are ineligible (eligible if rank > 24 or unranked).
+   * - U15 / U17: Top 12 in Gold ranking are ineligible (eligible if rank > 12 or unranked).
+   * - U19 / U23 / MS / WS: Silver does not apply.
+   */
+  evaluateSilverEligibility: function(categoryId, goldRank) {
+    const ageGroup = this.extractAgeGroupFromCategory(categoryId);
+    const cutoff =
+      ageGroup === "U11" || ageGroup === "U13"
+        ? 24
+        : ageGroup === "U15" || ageGroup === "U17"
+          ? 12
+          : 0;
+    if (!cutoff) {
+      return { applicable: false, eligible: false, cutoff: 0, reasonAr: "" };
+    }
+    const r = Number(goldRank || 0);
+    const eligible = !r || r > cutoff;
+    return {
+      applicable: true,
+      eligible: eligible,
+      cutoff: cutoff,
+      reasonAr: eligible
+        ? "مؤهل لبطولات السيلفر (خارج أول " + cutoff + " في Gold)"
+        : "غير مؤهل لبطولات السيلفر (ضمن أول " + cutoff + " في Gold)",
+    };
+  },
+
+  /**
+   * Official ESF Regulations p.15 item 9 & p.31: Top 16 seeded players entering a tournament
+   * start directly in Main Draw Round 32 (exempt from qualifying rounds).
+   */
+  evaluateDirectMainDraw32: function(goldRank) {
+    const r = Number(goldRank || 0);
+    const guaranteedTop16 = r >= 1 && r <= 16;
+    return {
+      guaranteedTop16: guaranteedTop16,
+      rank: r || null,
+      reasonAr: guaranteedTop16
+        ? "ضمن أول 16 بالتصنيف (تأهل مباشر لـ 32 رئيسي بأي بطولة يشارك بها)"
+        : "يبدأ من 32 رئيسي فقط إن كان ضمن أول 16 مصنفاً مشاركاً بالبطولة",
+    };
+  },
+
+  /**
+   * Official ESF Regulations p.5 (min age 9), p.15 item 3 (Top-3 U17 dual-category exception),
+   * and p.15 item 12 (Senior requires turning 15 one day before tournament start).
+   */
+  evaluateSpecialRules: function(params) {
+    params = params || {};
+    const cat = String(params.categoryId || "").trim().toUpperCase();
+    const r = Number(params.goldRank || 0);
+    const ageGroup = this.extractAgeGroupFromCategory(cat);
+    const canPlayU17AndU19Together = ageGroup === "U17" && r >= 1 && r <= 3;
+
+    let underMinAge9 = false;
+    let eligibleForSenior = null;
+    if (params.birthDate && params.tournamentStartDate) {
+      const birthIso = String(params.birthDate).trim().slice(0, 10);
+      const startIso = String(params.tournamentStartDate).trim().slice(0, 10);
+      const ageAtStart = this.computeAgeAtDate(birthIso, startIso);
+      if (ageAtStart !== null) {
+        underMinAge9 = ageAtStart < 9;
+      }
+      // Turning 15 at least 1 day before tournament start
+      const d = new Date(startIso + "T12:00:00Z");
+      if (!isNaN(d.getTime())) {
+        d.setUTCDate(d.getUTCDate() - 1);
+        const dayBefore = d.toISOString().slice(0, 10);
+        const ageDayBefore = this.computeAgeAtDate(birthIso, dayBefore);
+        if (ageDayBefore !== null) {
+          eligibleForSenior = ageDayBefore >= 15;
+        }
+      }
+    }
+
+    return {
+      underMinAge9: underMinAge9,
+      eligibleForSenior: eligibleForSenior,
+      canPlayU17AndU19Together: canPlayU17AndU19Together,
+    };
+  },
 };

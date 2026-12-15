@@ -31,6 +31,7 @@ const APP = Object.freeze({
     MATCH_RESULTS: "MatchResults",
     MATCH_CHANGE_LOG: "MatchChangeLog",
     TOURNAMENT_FEED_INBOX: "TournamentFeedInbox",
+    TOURNAMENT_ENTRANTS: "TournamentEntrants",
     TOURNAMENT_PLAYER_PROGRESS: "TournamentPlayerProgress",
     TOURNAMENT_POINTS: "TournamentPoints",
     RANKING_RULES: "RankingRules",
@@ -266,6 +267,18 @@ const SCHEMAS = Object.freeze({
     "source_url",
   ],
 
+  TournamentEntrants: [
+    "entrant_id",
+    "tournament_id",
+    "category_id",
+    "player_id",
+    "player_name",
+    "club_name",
+    "seed_text",
+    "source_url",
+    "synced_at",
+  ],
+
   TournamentPlayerProgress: [
     "progress_id",
     "tournament_id",
@@ -364,6 +377,7 @@ const TABLE_KEYS = Object.freeze({
   MatchResults: "result_id",
   MatchChangeLog: "change_id",
   TournamentFeedInbox: "tournament_id",
+  TournamentEntrants: "entrant_id",
   TournamentPlayerProgress: "progress_id",
   TournamentPoints: "points_id",
   RankingRules: "rule_id",
