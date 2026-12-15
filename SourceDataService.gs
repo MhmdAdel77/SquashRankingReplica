@@ -4,9 +4,19 @@
  */
 
 function getRankingSourceSheet_() {
+  let configuredId = APP.SOURCE_SPREADSHEET_ID;
+  let configuredSheet = APP.SOURCE_SHEET_NAME || "Sheet1";
+  try {
+    if (typeof Database !== "undefined" && Database.getSetting) {
+      configuredId = Database.getSetting("source_spreadsheet_id", "") || configuredId;
+      configuredSheet = Database.getSetting("source_sheet_name", "") || configuredSheet;
+    }
+  } catch (err) {
+    // Fallback to APP defaults
+  }
   return SpreadsheetApp
-    .openById(APP.SOURCE_SPREADSHEET_ID)
-    .getSheetByName(APP.SOURCE_SHEET_NAME || "Sheet1");
+    .openById(configuredId)
+    .getSheetByName(configuredSheet);
 }
 
 function normalizeNumber_(value) {

@@ -128,7 +128,33 @@
     });
     if (tabName === "tournament") {
       loadTournamentSeeding();
+    } else if (tabName === "admin") {
+      loadSeasonState();
     }
+  }
+
+  function loadSeasonState() {
+    const banner = $("season-state-banner");
+    if (!banner) return;
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || !res.ok) {
+          banner.textContent = "تعذر قراءة حالة الموسم.";
+          return;
+        }
+        const phaseAr = res.seasonPhase === "CARRYOVER_PRE_FIRST_TOURNAMENT"
+          ? "⏳ مرحلة انتقالية (أول بطولة تعتمد على آخر رانك للموسم الماضي لعمل الـ Draws)"
+          : "✓ موسم جاري بنقاطه الرسمية";
+        banner.textContent =
+          "الموسم النشط: " + res.activeSeasonId + "  •  الحالة: " + phaseAr +
+          (res.priorSeasonId ? "  •  الموسم المؤرشف السابق: " + res.priorSeasonId : "");
+        if ($("season-source-id")) $("season-source-id").value = res.sourceSpreadsheetId || "";
+        if ($("season-source-tab")) $("season-source-tab").value = res.sourceSheetName || "Sheet1";
+      })
+      .withFailureHandler(function(err) {
+        banner.textContent = err.message || String(err);
+      })
+      .apiGetSeasonState();
   }
 
   function loadTournamentSeeding() {
@@ -155,7 +181,7 @@
       .withSuccessHandler(function(res) {
         body.replaceChildren();
         if (banner) banner.replaceChildren();
-        if (!res || !res.ok || !res.data) {
+        if (!res || !res.ok) {
           const tr = document.createElement("tr");
           const td = document.createElement("td");
           td.colSpan = 6;
@@ -165,7 +191,7 @@
           body.appendChild(tr);
           return;
         }
-        const d = res.data;
+        const d = res.data || res;
         if (!d.rows || !d.rows.length) {
           const tr = document.createElement("tr");
           const td = document.createElement("td");
@@ -1436,11 +1462,38 @@
       }
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
+
+    if ($("trn-shared-partner")) {
+      populateSelect(
+        $("trn-shared-partner"),
+        sorted,
+        "لا — بطولة منفردة",
+        function(x) { return x.tournament_id; },
+        function(x) { return (x.name || x.tournament_id) + (x.start_date ? " (" + formatShortDate(x.start_date) + ")" : ""); }
+      );
+    }
+
     sorted.forEach(function(t) {
+      const gk = String(t.shared_group_key || "").trim();
+      const partners = gk
+        ? sorted.filter(function(other) {
+            return other.tournament_id !== t.tournament_id && String(other.shared_group_key || "").trim() === gk;
+          })
+        : [];
+
       const tr = document.createElement("tr");
       const tdName = document.createElement("td");
       tdName.className = "name-cell align-right";
       tdName.textContent = t.name || t.tournament_id;
+      if (partners.length) {
+        const sh = document.createElement("div");
+        sh.style.fontSize = "11px";
+        sh.style.color = "var(--gold)";
+        sh.style.fontWeight = "600";
+        sh.style.marginTop = "2px";
+        sh.textContent = "🔗 مشتركة مع: " + partners.map(function(p) { return p.name || p.tournament_id; }).join(" / ");
+        tdName.appendChild(sh);
+      }
       tr.appendChild(tdName);
 
       const tdClass = document.createElement("td");
@@ -1481,6 +1534,9 @@
         $("trn-url").value = t.source_url || "";
         $("trn-start").value = formatShortDate(t.start_date || t.planned_start_date);
         $("trn-end").value = formatShortDate(t.end_date || t.planned_end_date);
+        if ($("trn-shared-partner")) {
+          $("trn-shared-partner").value = partners.length ? partners[0].tournament_id : "";
+        }
       });
       tdAct.appendChild(editBtn);
 
@@ -1709,67 +1765,6 @@
         });
     });
 
-    function runTsPaste(dryRun) {
-      showStatus(
-        "admin-ts-paste-status",
-        dryRun ? "جارٍ معاينة مطابقة اللاعبين..." : "جارٍ اعتماد النتائج وتحديث الرانك..."
-      );
-      google.script.run
-        .withSuccessHandler(function(res) {
-          showStatus("admin-ts-paste-status", res);
-          if (!dryRun && res && res.ok) loadLiveRankings(true);
-        })
-        .withFailureHandler(function(err) {
-          showStatus("admin-ts-paste-status", err.message);
-        })
-        .apiImportTournamentSoftwarePaste({
-          tournamentId: state.activeTournamentId,
-          categoryId: $("ts-paste-category").value,
-          roundCode: $("ts-paste-round").value,
-          tournamentClassOverride: $("ts-paste-class").value,
-          rawText: $("ts-paste-text").value,
-          dryRun: dryRun,
-        });
-    }
-
-    $("btn-ts-preview").addEventListener("click", function() { runTsPaste(true); });
-    $("btn-ts-import").addEventListener("click", function() { runTsPaste(false); });
-
-    $("btn-bridge-info").addEventListener("click", function() {
-      showStatus("bridge-status", "جارٍ تجهيز الـ Bookmarklet...");
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (!res || !res.ok) { showStatus("bridge-status", res); return; }
-          const box = $("bridge-bookmarklet");
-          box.classList.remove("hidden");
-          box.value = res.bookmarklet || "";
-          showStatus(
-            "bridge-status",
-            res.bookmarklet
-              ? "انسخ الكود أعلاه كرابط لمفضلة جديدة في متصفحك (Bookmark URL). " + res.note
-              : "تعذر قراءة رابط الـ Web App. انشر الـ Deployment أولاً. " + res.note
-          );
-        })
-        .withFailureHandler(function(err) { showStatus("bridge-status", err.message); })
-        .apiGetBridgeInfo();
-    });
-
-    $("btn-bridge-load").addEventListener("click", function() {
-      showStatus("bridge-status", "جارٍ تحميل آخر صفحة أُرسلت من المتصفح...");
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (!res || !res.ok) { showStatus("bridge-status", res); return; }
-          $("ts-paste-text").value = res.text;
-          showStatus(
-            "bridge-status",
-            "تم التحميل: " + res.title + "\n" + res.sourceUrl + "\n" + res.length + " حرف — " + res.receivedAt +
-            "\nاختر المرحلة والدور ثم اضغط «معاينة المطابقة قبل الحفظ»."
-          );
-        })
-        .withFailureHandler(function(err) { showStatus("bridge-status", err.message); })
-        .apiGetStagedBridgePage();
-    });
-
     $("btn-clear-trn").addEventListener("click", function() {
       $("trn-id").value = "";
       $("trn-name").value = "";
@@ -1778,6 +1773,7 @@
       $("trn-url").value = "";
       $("trn-start").value = "";
       $("trn-end").value = "";
+      if ($("trn-shared-partner")) $("trn-shared-partner").value = "";
     });
 
     $("btn-save-trn").addEventListener("click", function() {
@@ -1789,6 +1785,7 @@
         source_url: $("trn-url").value.trim(),
         start_date: $("trn-start").value.trim(),
         end_date: $("trn-end").value.trim(),
+        shared_partner_id: $("trn-shared-partner") ? $("trn-shared-partner").value : "",
         adminPin: getAdminPin(),
       };
       if (!payload.name) {
@@ -1855,7 +1852,10 @@
             boot.tournaments || [],
             null,
             function(t) { return t.tournament_id; },
-            function(t) { return (t.name || t.tournament_id) + (t.start_date ? " (" + t.start_date + ")" : ""); }
+            function(t) {
+              const dt = formatShortDate(t.start_date || t.planned_start_date);
+              return (t.name || t.tournament_id) + (dt ? " (" + dt + ")" : "");
+            }
           );
           if ($("seed-trn-select").querySelector('option[value="' + state.activeTournamentId + '"]')) {
             $("seed-trn-select").value = state.activeTournamentId;
@@ -1912,6 +1912,63 @@
               if ($(id)) $(id).textContent = "";
             });
             if ($("adv-results")) $("adv-results").replaceChildren();
+          });
+        }
+        if ($("btn-save-source-sheet")) {
+          $("btn-save-source-sheet").addEventListener("click", function() {
+            showStatus("admin-season-status", "جارٍ حفظ شيت المصدر الرسمي...");
+            google.script.run
+              .withSuccessHandler(function(res) {
+                showStatus("admin-season-status", res);
+                loadSeasonState();
+              })
+              .withFailureHandler(function(err) { showStatus("admin-season-status", err.message); })
+              .apiUpdateSourceSpreadsheet({
+                sourceSpreadsheetId: $("season-source-id").value.trim(),
+                sourceSheetName: $("season-source-tab").value.trim(),
+                adminPin: getAdminPin(),
+              });
+          });
+        }
+        if ($("btn-start-season-carryover")) {
+          $("btn-start-season-carryover").addEventListener("click", function() {
+            const sName = $("new-season-name").value.trim();
+            const sStart = $("new-season-start").value.trim();
+            const sEnd = $("new-season-end").value.trim();
+            if (!sName || !sStart || !sEnd) {
+              showStatus("admin-season-status", "يرجى إدخال اسم الموسم وتاريخ البداية والنهاية (مثلاً 2027/2028).");
+              return;
+            }
+            if (!confirm("هل تريد فتح الموسم الجديد (" + sName + ") مع الاحتفاظ برانك الموسم الماضي لقرعة أول بطولة؟")) return;
+            showStatus("admin-season-status", "جارٍ فتح الموسم الجديد...");
+            google.script.run
+              .withSuccessHandler(function(res) {
+                showStatus("admin-season-status", res);
+                loadSeasonState();
+              })
+              .withFailureHandler(function(err) { showStatus("admin-season-status", err.message); })
+              .apiStartNewSeasonCarryover({
+                seasonName: sName,
+                startDate: sStart,
+                endDate: sEnd,
+                sourceSpreadsheetId: $("season-source-id").value.trim(),
+                sourceSheetName: $("season-source-tab").value.trim(),
+                adminPin: getAdminPin(),
+              });
+          });
+        }
+        if ($("btn-finalize-season-reset")) {
+          $("btn-finalize-season-reset").addEventListener("click", function() {
+            if (!confirm("⚠️ تأكيد: هل انتهت أول بطولة بالموسم الجديد وتريد تصفير نقاط الموسم الماضي لبدء نقاط الموسم الجديد؟ (ستبقى بيانات اللاعبين وتواريخ الميلاد محفوظة)")) return;
+            showStatus("admin-season-status", "جارٍ تصفير نقاط الموسم الماضي...");
+            google.script.run
+              .withSuccessHandler(function(res) {
+                showStatus("admin-season-status", res);
+                loadSeasonState();
+                loadLiveRankings(true);
+              })
+              .withFailureHandler(function(err) { showStatus("admin-season-status", err.message); })
+              .apiFinalizeSeasonReset(getAdminPin());
           });
         }
         renderGoldPointsTable(boot.goldPoints);

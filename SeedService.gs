@@ -52,6 +52,7 @@ const SeedService = {
       status: "COMPLETED",
       notes: "بطولة رسمية مدمجة بشيت التصنيف (بالتزامن مع الزهور، لا يجوز الاشتراك في البطولتين).",
       last_sync_at: "",
+      shared_group_key: "PAIR_2026_10_GEZIRA_ZOHOUR",
     },
     {
       tournament_id: "CAL_2026_ZOHOUR_CLUB",
@@ -68,6 +69,7 @@ const SeedService = {
       status: "COMPLETED",
       notes: "بطولة رسمية مدمجة بشيت التصنيف (بالتزامن مع الجزيرة، لا يجوز الاشتراك في البطولتين).",
       last_sync_at: "",
+      shared_group_key: "PAIR_2026_10_GEZIRA_ZOHOUR",
     },
     {
       tournament_id: "CAL_2026_EGYPT_CUP",
@@ -116,6 +118,7 @@ const SeedService = {
       status: "COMPLETED",
       notes: "أندية فئة A (دور 32 رئيسي = 170 نقطة). لا يجوز الاشتراك في المعادي وسبورتنج معاً.",
       last_sync_at: "",
+      shared_group_key: "PAIR_2026_12_MAADI_SPORTING",
     },
     {
       tournament_id: "TS_95411C4E_7723_4D2C_B166_77D0889EE8A7",
@@ -132,6 +135,7 @@ const SeedService = {
       status: "ACTIVE",
       notes: "البطولة الجارية حالياً — أندية فئة A (دور 32 رئيسي = 170 نقطة).",
       last_sync_at: "",
+      shared_group_key: "PAIR_2026_12_MAADI_SPORTING",
     },
     {
       tournament_id: "CAL_2026_NEW_GIZA_CLUB",
@@ -182,8 +186,8 @@ const SeedService = {
       last_sync_at: "",
     },
     {
-      tournament_id: "CAL_2027_HELIOPOLIS_TM",
-      name: "بطولة نادي هيليوبوليس / تي ام سبورت 26-27",
+      tournament_id: "CAL_2027_HELIOPOLIS_CLUB",
+      name: "بطولة نادي هيليوبوليس 26-27",
       season_id: "SEASON_2026_2027",
       tournament_class: "CLUB_TIER_1",
       points_table_id: "GOLD_OFFICIAL_V1",
@@ -194,8 +198,26 @@ const SeedService = {
       source_url: "",
       source_type: "TOURNAMENT_SOFTWARE",
       status: "PLANNED",
-      notes: "جدول الاتحاد الرسمي — أندية فئة A (18-24 فبراير 2027).",
+      notes: "جدول الاتحاد الرسمي — أندية فئة A (18-24 فبراير 2027). مشتركة بنفس التوقيت مع تي ام سبورت.",
       last_sync_at: "",
+      shared_group_key: "PAIR_2027_02_HELIO_TM",
+    },
+    {
+      tournament_id: "CAL_2027_TM_SPORTS_CLUB",
+      name: "بطولة نادي تي ام سبورت 26-27",
+      season_id: "SEASON_2026_2027",
+      tournament_class: "CLUB_TIER_1",
+      points_table_id: "GOLD_OFFICIAL_V1",
+      planned_start_date: "2027-02-18",
+      planned_end_date: "2027-02-24",
+      start_date: "2027-02-18",
+      end_date: "2027-02-24",
+      source_url: "",
+      source_type: "TOURNAMENT_SOFTWARE",
+      status: "PLANNED",
+      notes: "جدول الاتحاد الرسمي — أندية فئة A (18-24 فبراير 2027). مشتركة بنفس التوقيت مع هيليوبوليس.",
+      last_sync_at: "",
+      shared_group_key: "PAIR_2027_02_HELIO_TM",
     },
     {
       tournament_id: "CAL_2027_CAIRO_REGION",
@@ -212,10 +234,11 @@ const SeedService = {
       status: "PLANNED",
       notes: "جدول الاتحاد الرسمي — بطولات المناطق (18-26 مارس 2027).",
       last_sync_at: "",
+      shared_group_key: "",
     },
     {
-      tournament_id: "CAL_2027_SMOUHA_BLACKBALL",
-      name: "بطولة نادي سموحة / بلاك بول 26-27",
+      tournament_id: "CAL_2027_SMOUHA_CLUB",
+      name: "بطولة نادي سموحة 26-27",
       season_id: "SEASON_2026_2027",
       tournament_class: "CLUB_TIER_1",
       points_table_id: "GOLD_OFFICIAL_V1",
@@ -226,8 +249,26 @@ const SeedService = {
       source_url: "",
       source_type: "TOURNAMENT_SOFTWARE",
       status: "PLANNED",
-      notes: "جدول الاتحاد الرسمي — أندية فئة A (1-7 أبريل 2027).",
+      notes: "جدول الاتحاد الرسمي — أندية فئة A (1-7 أبريل 2027). مشتركة بنفس التوقيت مع بلاك بول.",
       last_sync_at: "",
+      shared_group_key: "PAIR_2027_04_SMOUHA_BB",
+    },
+    {
+      tournament_id: "CAL_2027_BLACKBALL_CLUB",
+      name: "بطولة نادي بلاك بول 26-27",
+      season_id: "SEASON_2026_2027",
+      tournament_class: "CLUB_TIER_1",
+      points_table_id: "GOLD_OFFICIAL_V1",
+      planned_start_date: "2027-04-01",
+      planned_end_date: "2027-04-07",
+      start_date: "2027-04-01",
+      end_date: "2027-04-07",
+      source_url: "",
+      source_type: "TOURNAMENT_SOFTWARE",
+      status: "PLANNED",
+      notes: "جدول الاتحاد الرسمي — أندية فئة A (1-7 أبريل 2027). مشتركة بنفس التوقيت مع سموحة.",
+      last_sync_at: "",
+      shared_group_key: "PAIR_2027_04_SMOUHA_BB",
     },
     {
       tournament_id: "CAL_2027_REPUBLIC",
@@ -396,6 +437,19 @@ const SeedService = {
       rulesRows,
       "rule_id"
     );
+
+    // Remove deprecated combined-club placeholder rows now split into individual linked tournaments
+    const deprecatedCombined = {
+      CAL_2027_HELIOPOLIS_TM: true,
+      CAL_2027_SMOUHA_BLACKBALL: true,
+    };
+    const existingTrns = Database.records(APP.SHEETS.TOURNAMENTS, { useCache: false });
+    if (existingTrns.some(function(t) { return deprecatedCombined[String(t.tournament_id)]; })) {
+      Database.replaceTable(
+        APP.SHEETS.TOURNAMENTS,
+        existingTrns.filter(function(t) { return !deprecatedCombined[String(t.tournament_id)]; })
+      );
+    }
 
     const calendarResult = Database.upsertBatch(
       APP.SHEETS.TOURNAMENTS,

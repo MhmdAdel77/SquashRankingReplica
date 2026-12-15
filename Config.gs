@@ -189,6 +189,7 @@ const SCHEMAS = Object.freeze({
     "status",
     "notes",
     "last_sync_at",
+    "shared_group_key",
   ],
 
   TournamentCategories: [

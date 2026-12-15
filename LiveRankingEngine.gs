@@ -1177,17 +1177,50 @@ const LiveRankingEngine = {
         return da.localeCompare(db);
       });
 
+    // Build dynamic shared-group map from Tournaments sheet + static fallback pairs
+    const allTournamentsList = TournamentService.list({});
+    const sharedGroups = {};
+    allTournamentsList.forEach(function(tr) {
+      const gk = String(tr.shared_group_key || "").trim();
+      if (!gk) return;
+      if (!sharedGroups[gk]) sharedGroups[gk] = [];
+      sharedGroups[gk].push(tr);
+    });
+
     // Count how many upcoming non-blocked tournaments remain where the player is still eligible in currentCategoryId
     const preEvaluated = rawUpcoming.map(function(t) {
-      const pair = self.MUTUALLY_EXCLUSIVE_PAIRS[String(t.tournament_id)] || null;
-      const exclusivePlayedName =
-        pair && playedIds[pair.partnerId] ? pair.partnerNameAr : "";
+      const tid = String(t.tournament_id);
+      const gk = String(t.shared_group_key || "").trim();
+      let exclusivePlayedName = "";
+      const sharedPartnerNames = [];
+
+      if (gk && sharedGroups[gk]) {
+        sharedGroups[gk].forEach(function(other) {
+          if (String(other.tournament_id) === tid) return;
+          sharedPartnerNames.push(other.name || other.tournament_id);
+          if (playedIds[String(other.tournament_id)]) {
+            exclusivePlayedName = other.name || other.tournament_id;
+          }
+        });
+      }
+      if (!exclusivePlayedName) {
+        const pair = self.MUTUALLY_EXCLUSIVE_PAIRS[tid] || null;
+        if (pair && playedIds[pair.partnerId]) {
+          exclusivePlayedName = pair.partnerNameAr;
+        }
+      }
+
       const evalRes = AgeEligibilityService.evaluateTournamentWindowEligibility({
         birthDate: birthDate,
         currentCategoryId: categoryId,
         tournament: t,
       });
-      return { t: t, evalRes: evalRes, exclusivePlayedName: exclusivePlayedName };
+      return {
+        t: t,
+        evalRes: evalRes,
+        exclusivePlayedName: exclusivePlayedName,
+        sharedPartnerNames: sharedPartnerNames,
+      };
     });
 
     const remainingEligibleInCurrent = preEvaluated.filter(function(item) {
@@ -1226,6 +1259,10 @@ const LiveRankingEngine = {
         tournamentsUntilMoveUp: tournamentsUntilMoveUp,
         exclusivePlayedName: item.exclusivePlayedName,
       });
+      let finalAdvice = smart.adviceAr;
+      if (!item.exclusivePlayedName && item.sharedPartnerNames && item.sharedPartnerNames.length) {
+        finalAdvice += " · 🔗 مشتركة بنفس التوقيت مع " + item.sharedPartnerNames.join(" / ") + " (لا يجوز الجمع بينهما — اختر واحدة فقط)";
+      }
       return {
         tournamentId: t.tournament_id,
         name: t.name || t.tournament_id,
@@ -1233,12 +1270,13 @@ const LiveRankingEngine = {
         status: t.status || "PLANNED",
         startDate: startIso,
         endDate: endIso,
+        sharedPartnerNames: item.sharedPartnerNames,
         eligibleInCurrentCategory: evalRes.eligibleInCurrentCategory,
         recommendedCategoryId: smart.recommendedCategoryId,
         ageAtTournamentEnd: evalRes.ageAtTournamentEnd,
         strategy: smart.strategy,
         minRoundLabelAr: smart.minRoundLabelAr,
-        adviceAr: smart.adviceAr,
+        adviceAr: finalAdvice,
       };
     });
 

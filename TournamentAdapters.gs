@@ -1401,6 +1401,29 @@ const TournamentService = {
         ? parsedUrl.tournamentId
         : SecurityService.generateId("TRN"));
 
+    const partnerId = String(payload.shared_partner_id || "").trim();
+    let sharedGroupKey = SecurityService.sanitizeInput(
+      payload.shared_group_key || "",
+      80,
+    );
+    let partnerToUpdate = null;
+    if (partnerId && partnerId !== tournamentId) {
+      const partner = this.getById(partnerId);
+      if (partner) {
+        sharedGroupKey =
+          String(partner.shared_group_key || "").trim() ||
+          sharedGroupKey ||
+          "SHARED_" + [tournamentId, partnerId].sort().join("__").slice(0, 48);
+        if (String(partner.shared_group_key || "") !== sharedGroupKey) {
+          partnerToUpdate = Object.assign({}, partner, {
+            shared_group_key: sharedGroupKey,
+          });
+        }
+      }
+    } else if (payload.shared_partner_id === "") {
+      sharedGroupKey = "";
+    }
+
     const record = {
       tournament_id: tournamentId,
       name: SecurityService.sanitizeInput(
@@ -1426,9 +1449,11 @@ const TournamentService = {
       status: String(payload.status || "ACTIVE").toUpperCase(),
       notes: SecurityService.sanitizeInput(payload.notes || "", 500),
       last_sync_at: payload.last_sync_at || "",
+      shared_group_key: sharedGroupKey,
     };
 
-    Database.upsertBatch(APP.SHEETS.TOURNAMENTS, [record], "tournament_id");
+    const batch = partnerToUpdate ? [record, partnerToUpdate] : [record];
+    Database.upsertBatch(APP.SHEETS.TOURNAMENTS, batch, "tournament_id");
     auditLog_(
       actor || "system",
       "UPSERT_TOURNAMENT",
@@ -1586,5 +1611,182 @@ const TournamentService = {
       drawsDiscovered: draws,
       syncedAt: now,
     };
+  },
+};
+
+/**
+ * Multi-Year Season Lifecycle Manager (ESF 2-Phase Season Rollover):
+ * - Phase 1 (CARRYOVER_PRE_FIRST_TOURNAMENT): Opens the new season (e.g. 2027/2028) while
+ *   keeping the prior season's final rank active for seeding/draws of the FIRST tournament.
+ * - Phase 2 (NORMAL after first tournament): Resets prior-season points so the new season
+ *   runs purely on new-season tournament points + conduct.
+ * - Also allows updating the read-only official source spreadsheet ID without editing code.
+ */
+const SeasonService = {
+  extractSpreadsheetId_: function (input) {
+    const raw = String(input || "").trim();
+    if (!raw) return "";
+    const m = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{15,})/);
+    if (m) return m[1];
+    return raw;
+  },
+
+  getState: function () {
+    const activeSeasonId = Database.getSetting("active_season_id", "SEASON_2026_2027");
+    const seasonPhase = Database.getSetting("season_phase", "NORMAL");
+    const priorSeasonId = Database.getSetting("prior_season_id", "");
+    const sourceSpreadsheetId =
+      Database.getSetting("source_spreadsheet_id", "") || APP.SOURCE_SPREADSHEET_ID;
+    const sourceSheetName =
+      Database.getSetting("source_sheet_name", "") || APP.SOURCE_SHEET_NAME || "Sheet1";
+    const seasons = Database.records(APP.SHEETS.SEASONS, { useCache: false });
+
+    return {
+      ok: true,
+      activeSeasonId: activeSeasonId,
+      seasonPhase: seasonPhase,
+      priorSeasonId: priorSeasonId,
+      sourceSpreadsheetId: sourceSpreadsheetId,
+      sourceSheetName: sourceSheetName,
+      seasons: seasons,
+    };
+  },
+
+  updateSourceSpreadsheet: function (payload, actor) {
+    payload = payload || {};
+    const id = this.extractSpreadsheetId_(payload.sourceSpreadsheetId || "");
+    if (!id) {
+      throw new Error("يرجى إدخال رابط أو معرّف شيت التصنيف الرسمي (Google Sheet ID).");
+    }
+    const sheetName = String(payload.sourceSheetName || "Sheet1").trim() || "Sheet1";
+    Database.setSetting("source_spreadsheet_id", id, "Official read-only ranking spreadsheet ID");
+    Database.setSetting("source_sheet_name", sheetName, "Official read-only ranking sheet tab name");
+    auditLog_(
+      actor || "system",
+      "UPDATE_SOURCE_SPREADSHEET",
+      "Settings",
+      id,
+      "Updated read-only source spreadsheet (" + sheetName + ")"
+    );
+    return Object.assign({ ok: true }, this.getState());
+  },
+
+  /**
+   * Phase 1: Opens a new season (e.g. 2027/2028) in CARRYOVER_PRE_FIRST_TOURNAMENT mode.
+   * Keeps prior season's final rankings intact for generating Draws / Top-16 Seeding
+   * of the first tournament of the new season.
+   */
+  startNewSeasonCarryover: function (payload, actor) {
+    payload = payload || {};
+    const seasonName = SecurityService.sanitizeInput(payload.seasonName || "", 60).trim();
+    const startDate = String(payload.startDate || "").trim();
+    const endDate = String(payload.endDate || "").trim();
+    if (!seasonName || !startDate || !endDate) {
+      throw new Error("يرجى إدخال اسم الموسم (مثلاً 2027/2028) وتاريخ البداية والنهاية.");
+    }
+    const slug = seasonName.replace(/[^0-9A-Za-z]+/g, "_").replace(/^_+|_+$/g, "");
+    const newSeasonId = "SEASON_" + slug;
+
+    return Database.withLock(function () {
+      const prevSeasonId = Database.getSetting("active_season_id", "SEASON_2026_2027");
+      const existingSeasons = Database.records(APP.SHEETS.SEASONS, { useCache: false });
+      const updated = existingSeasons.map(function (s) {
+        if (String(s.season_id) === prevSeasonId && prevSeasonId !== newSeasonId) {
+          return Object.assign({}, s, { status: "ARCHIVED" });
+        }
+        return s;
+      });
+      if (!updated.some(function (s) { return String(s.season_id) === newSeasonId; })) {
+        updated.push({
+          season_id: newSeasonId,
+          season_name: seasonName,
+          start_date: startDate,
+          end_date: endDate,
+          age_reference_date: startDate,
+          status: "ACTIVE",
+        });
+      }
+      Database.replaceTable(APP.SHEETS.SEASONS, updated);
+      Database.setSetting("prior_season_id", prevSeasonId, "Archived previous season used for first-tournament seeding carryover");
+      Database.setSetting("active_season_id", newSeasonId, "Currently active ranking season ID");
+      Database.setSetting(
+        "season_phase",
+        "CARRYOVER_PRE_FIRST_TOURNAMENT",
+        "First tournament of new season uses prior-season final rank for draws/seeding before point reset"
+      );
+
+      if (payload.sourceSpreadsheetId) {
+        SeasonService.updateSourceSpreadsheet(payload, actor);
+      }
+
+      auditLog_(
+        actor || "system",
+        "START_NEW_SEASON_CARRYOVER",
+        "Seasons",
+        newSeasonId,
+        "Opened " + seasonName + " in CARRYOVER_PRE_FIRST_TOURNAMENT mode (prior: " + prevSeasonId + ")"
+      );
+
+      return {
+        ok: true,
+        newSeasonId: newSeasonId,
+        priorSeasonId: prevSeasonId,
+        seasonPhase: "CARRYOVER_PRE_FIRST_TOURNAMENT",
+        messageAr:
+          "تم فتح الموسم الجديد (" +
+          seasonName +
+          ") في المرحلة الانتقالية: أول بطولة بالموسم الجديد ستستخدم آخر رانك للموسم الماضي لعمل القرعة وتصنيف أول 16. بعد انتهاء أول بطولة اضغط «تصفير نقاط الموسم الماضي».",
+      };
+    });
+  },
+
+  /**
+   * Phase 2: Executed AFTER the first tournament of the new season finishes.
+   * Clears prior-season historical points in PlayerCategoryRankings so the new season
+   * starts cleanly with new-season tournament points + conduct (preserving all Players).
+   */
+  finalizeSeasonResetAfterFirstTournament: function (actor) {
+    return Database.withLock(function () {
+      const activeSeasonId = Database.getSetting("active_season_id", "SEASON_2026_2027");
+      const now = Database.nowIso();
+      const existingPcr = Database.records(APP.SHEETS.PLAYER_CATEGORY_RANKINGS, { useCache: false });
+
+      const resetRows = existingPcr.map(function (r) {
+        return Object.assign({}, r, {
+          season_id: activeSeasonId,
+          previous_rank: r.official_rank || "",
+          official_rank: "",
+          official_points: 500,
+          average_points: 0,
+          conduct_points: 500,
+          tournament_count: 0,
+          events_json: "[]",
+          updated_at: now,
+        });
+      });
+
+      Database.replaceTable(APP.SHEETS.PLAYER_CATEGORY_RANKINGS, resetRows);
+      Database.setSetting("season_phase", "NORMAL", "Normal active season with fresh season points");
+      LiveRankingEngine.clearCategoryCaches();
+
+      auditLog_(
+        actor || "system",
+        "FINALIZE_SEASON_POINTS_RESET",
+        "Seasons",
+        activeSeasonId,
+        "Reset prior-season points for " + resetRows.length + " player-category rows after first tournament"
+      );
+
+      return {
+        ok: true,
+        activeSeasonId: activeSeasonId,
+        seasonPhase: "NORMAL",
+        rowsReset: resetRows.length,
+        messageAr:
+          "تم تصفير نقاط الموسم الماضي بنجاح (" +
+          resetRows.length +
+          " سجل) مع الاحتفاظ بجميع اللاعبين وتواريخ الميلاد. الموسم الجديد الآن يعمل بنقاط البطولات الجديدة فقط + نقاط السلوك.",
+      };
+    });
   },
 };

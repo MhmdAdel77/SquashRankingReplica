@@ -1101,7 +1101,7 @@ const TestSuite = {
         name: "LiveRankingEngine: Pre-registration Excel/PDF sheet comparator recommends tournament giving Direct MD32 & easier draw",
         fn: function() {
           const rankedRows = [];
-          for (var i = 1; i <= 40; i++) {
+          for (var i = 1; i <= 50; i++) {
             rankedRows.push({
               playerId: "P_" + i,
               federationPlayerCode: String(2000 + i),
@@ -1109,7 +1109,7 @@ const TestSuite = {
               clubName: "نادي",
               birthDate: "2016-01-01",
               currentRank: i,
-              provisionalScore: 1200 - i * 15,
+              provisionalScore: 1500 - i * 15,
               conductPoints: 500,
               historicalEvents: [
                 { tournamentId: "H1", points: 300, countsTowardRanking: true },
@@ -1119,13 +1119,13 @@ const TestSuite = {
             });
           }
           const target = rankedRows[17]; // Overall #18
-          // Tournament A (Heavy): Top 17 + #19..#38 enter -> target is Seed #18 (QUALIFYING)
+          // Tournament A (Heavy, 40 entrants > 32): Top 17 + #19..#40 enter -> target is Seed #18 (QUALIFYING)
           const entriesA = rankedRows
-            .filter(function(r) { return r.currentRank <= 38 && r.currentRank !== 18; })
+            .filter(function(r) { return r.currentRank <= 40 && r.currentRank !== 18; })
             .map(function(r) { return { code: r.federationPlayerCode, name: r.playerName }; });
-          // Tournament B (Lighter): Only 6 from Top-16 + #19..#38 enter -> target becomes Seed #7 (DIRECT MD32 + QF seed!)
+          // Tournament B (Lighter, 37 entrants > 32): Only 6 from Top-16 + #19..#48 enter -> target becomes Seed #7 (DIRECT MD32 + promotedIntoTop16!)
           const entriesB = rankedRows
-            .filter(function(r) { return (r.currentRank <= 6 || (r.currentRank >= 19 && r.currentRank <= 38)); })
+            .filter(function(r) { return (r.currentRank <= 6 || (r.currentRank >= 19 && r.currentRank <= 48)); })
             .map(function(r) { return { code: r.federationPlayerCode, name: r.playerName }; });
 
           const rules = RankingRulesEngine.DEFAULT_RULES;

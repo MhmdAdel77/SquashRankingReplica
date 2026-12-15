@@ -398,3 +398,44 @@ function apiAnalyzeEntrantSheets(params) {
     return { ok: false, error: error.message };
   }
 }
+
+function apiGetSeasonState() {
+  try {
+    return SeasonService.getState();
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}
+
+function apiUpdateSourceSpreadsheet(payload, adminPin) {
+  try {
+    const pin = adminPin || (payload && payload.adminPin);
+    const user = SecurityService.requireRole(APP.ROLES.ADMIN, "apiUpdateSourceSpreadsheet", pin);
+    return SeasonService.updateSourceSpreadsheet(payload || {}, user.email);
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}
+
+function apiStartNewSeasonCarryover(payload, adminPin) {
+  try {
+    const pin = adminPin || (payload && payload.adminPin);
+    const user = SecurityService.requireRole(APP.ROLES.ADMIN, "apiStartNewSeasonCarryover", pin);
+    return SeasonService.startNewSeasonCarryover(payload || {}, user.email);
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}
+
+function apiFinalizeSeasonReset(adminPin) {
+  try {
+    const user = SecurityService.requireRole(APP.ROLES.ADMIN, "apiFinalizeSeasonReset", adminPin);
+    return SeasonService.finalizeSeasonResetAfterFirstTournament(user.email);
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: error.message };
+  }
+}

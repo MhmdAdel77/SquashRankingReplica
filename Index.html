@@ -37,8 +37,8 @@
 
   <nav class="nav-tabs" aria-label="الأقسام الرئيسية">
     <button class="tab-btn active" data-tab="live" type="button">التصنيف المباشر (كل اللاعبين)</button>
-    <button class="tab-btn" data-tab="tournament" type="button">البطولة الحالية وجدول النقاط</button>
-    <button class="tab-btn" data-tab="rules" type="button">تعليمات اللائحة 26-27</button>
+    <button class="tab-btn" data-tab="tournament" type="button">تحليل البطولات والمشاركين</button>
+    <button class="tab-btn" data-tab="rules" type="button">اللائحة وجدول النقاط 26-27</button>
     <button class="tab-btn" data-tab="admin" type="button">إدارة البطولة والاستيراد</button>
   </nav>
 
@@ -164,28 +164,8 @@
       </section>
     </section>
 
-    <!-- TAB 2: ACTIVE TOURNAMENT & OFFICIAL GOLD POINTS TABLE -->
+    <!-- TAB 2: TOURNAMENT ANALYTICS, PRE-REG COMPARATOR & LIVE SEEDING -->
     <section id="tab-tournament" class="hidden">
-      <div class="card section-pad">
-        <h3>البطولة الحالية المسجلة</h3>
-        <p id="active-tournament-summary" style="color:var(--muted);font-size:13px;margin:6px 0 12px;">
-          بطولة نادي سبورتنج 26-27 — الرابط الرسمي:
-          <a class="link-cyan" href="https://www.tournamentsoftware.com/tournament/95411C4E-7723-4D2C-B166-77D0889EE8A7" target="_blank" rel="noopener">
-            صفحة البطولة ↗
-          </a>
-          &nbsp;|&nbsp;
-          <a class="link-cyan" href="https://www.tournamentsoftware.com/find.aspx?a=7&amp;q=9f8aaac7-8a9d-4511-83ec-a38b95fc2e2e" target="_blank" rel="noopener">
-            كل بطولات الاتحاد المصري ↗
-          </a>
-        </p>
-        <div class="warning-box">
-          <strong>ملاحظة هامة حسب لائحة الاتحاد (صفحة 17):</strong>
-          في <strong>أندية فئة أولى</strong> دور الـ 32 الرئيسي = <strong>170 نقطة</strong> (والتمهيدي = 125).
-          أما في <strong>أندية فئة ثانية</strong> دور الـ 32 الرئيسي = <strong>95 نقطة</strong> (ودور الـ 8 = 170 نقطة، ودور الـ 256 = 10 نقاط).
-          يمكنك اختيار فئة البطولة بدقة من شاشة الإدارة أو عند محاكاة «ماذا لو؟».
-        </div>
-      </div>
-
       <!-- PRE-REGISTRATION ADVISORY: PDF / EXCEL ENTRANT SHEET ANALYZER & A-VS-B COMPARATOR -->
       <div class="card section-pad">
         <h3 style="margin:0 0 6px;">📊 محلل شيت المشاركين قبل التسجيل (PDF / Excel) — مقارنة بطولتين</h3>
@@ -263,8 +243,8 @@
             </span>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <select id="seed-trn-select" class="select-input" style="min-width:190px;"></select>
-            <select id="seed-cat-select" class="select-input" style="min-width:130px;"></select>
+            <select id="seed-trn-select" class="select-input" style="width:auto;min-width:220px;"></select>
+            <select id="seed-cat-select" class="select-input" style="width:auto;min-width:120px;"></select>
             <button id="btn-load-seeding" class="btn btn-primary btn-sm" type="button">عرض التصنيف الفعلي</button>
           </div>
         </div>
@@ -287,31 +267,9 @@
           </table>
         </div>
       </div>
-
-      <div class="card table-card">
-        <div class="table-header">
-          <h2>جدول توزيع نقاط البطولات Gold (الرسمي — صفحة 17)</h2>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>الدور / المركز</th>
-                <th>النوع</th>
-                <th>بطولة الجمهورية</th>
-                <th>بطولة كأس مصر</th>
-                <th>بطولات المناطق</th>
-                <th>أندية فئة أولى</th>
-                <th>أندية فئة ثانية</th>
-              </tr>
-            </thead>
-            <tbody id="gold-points-body"></tbody>
-          </table>
-        </div>
-      </div>
     </section>
 
-    <!-- TAB 3: OFFICIAL REGULATIONS GUIDE 2026-2027 -->
+    <!-- TAB 3: OFFICIAL REGULATIONS GUIDE & GOLD POINTS TABLE 2026-2027 -->
     <section id="tab-rules" class="hidden">
       <div class="card section-pad">
         <h3>📘 ملخص لائحة المسابقات الرسمية — الاتحاد المصري للإسكواش (2026/2027)</h3>
@@ -405,12 +363,35 @@
         <div class="formula-box" style="margin-top:14px;margin-bottom:0;">
           <h4 style="margin:0 0 8px;color:var(--text);font-size:14px;">6. الموسم، القيد، والجزاءات المهمة — ص 5، ص 6، ص 10، ص 13</h4>
           <ul class="history-list" style="margin-bottom:0;">
-            <li><span>مدة الموسم المحلي:</span><strong>1 يوليو حتى 30 يونيو (تصفير النقاط أول كل موسم)</strong></li>
+            <li><span>مدة الموسم المحلي:</span><strong>1 يوليو حتى 30 يونيو</strong></li>
+            <li><span>بداية الموسم الجديد (أول بطولة):</span><strong>تعتمد قرعة (Draws) أول بطولة بالموسم الجديد على آخر رانك للموسم الماضي، وبعد انتهائها تُصفّر النقاط القديمة وتبدأ نقاط الموسم الجديد</strong></li>
             <li><span>فترة التجديد السنوي:</span><strong>1 يوليو حتى 15 أغسطس (غرامة تأخير 200 جنيه بعد 15 أغسطس)</strong></li>
             <li><span>النظارة الواقية:</span><strong>إجبارية ومعتمدة لجميع الناشئين تحت 19 سنة</strong></li>
             <li><span>التسجيل المتأخر بعد الإغلاق (ص 15):</span><strong>رسوم 2500 جنيه عبر الإيميل فقط قبل الدرو بـ 12 ساعة (البطولات المنفردة فقط)</strong></li>
             <li><span>أبرز خصومات نقاط السلوك (ص 10):</span><strong>اعتراض 50/100 · تعدي لفظي 100/150/200 · تعدي بدني 150/200 + إيقاف</strong></li>
           </ul>
+        </div>
+      </div>
+
+      <div class="card table-card" style="margin-top:16px;">
+        <div class="table-header">
+          <h2>جدول توزيع نقاط البطولات Gold (الرسمي — صفحة 17)</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الدور / المركز</th>
+                <th>النوع</th>
+                <th>بطولة الجمهورية</th>
+                <th>بطولة كأس مصر</th>
+                <th>بطولات المناطق</th>
+                <th>أندية فئة أولى</th>
+                <th>أندية فئة ثانية</th>
+              </tr>
+            </thead>
+            <tbody id="gold-points-body"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -476,6 +457,12 @@
             <label for="trn-end">تاريخ النهاية:</label>
             <input id="trn-end" type="text" dir="ltr" placeholder="2026-12-15">
           </div>
+          <div class="field">
+            <label for="trn-shared-partner">بطولة مشتركة / متزامنة (لا يجوز الجمع بينهما):</label>
+            <select id="trn-shared-partner">
+              <option value="">لا — بطولة منفردة</option>
+            </select>
+          </div>
         </div>
         <input id="trn-id" type="hidden" value="">
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
@@ -538,68 +525,54 @@
         </div>
       </div>
 
+      <!-- MULTI-YEAR SEASON MANAGER (2-PHASE ESF ROLLOVER + DYNAMIC SOURCE SHEET) -->
       <div class="card section-pad" style="margin-top:16px;">
-        <h3>استيراد ذكي من صفحة TournamentSoftware (نسخ ولصق مباشر)</h3>
-        <p style="color:var(--muted);font-size:12px;">
-          افتح صفحة المباريات في متصفحك (مثل <a class="link-cyan" href="https://www.tournamentsoftware.com/tournament/95411c4e-7723-4d2c-b166-77d0889ee8a7/matches/20261212" target="_blank" rel="noopener">مباريات البطولة ↗</a>)، انسخ النتائج أو اكتبها بصيغة <code>BS_U11 | PRELIM_R32 | اسم الفائز | اسم الخاسر | 3-1</code> وسيقوم النظام تلقائياً بمطابقة اللاعبين وترقية الفائز للدور التالي واحتساب نقاط الخاسر!
+        <h3 style="margin:0 0 6px;">🗓️ إدارة المواسم والاستدامة السنوية (Season Manager)</h3>
+        <p style="color:var(--muted);font-size:12px;margin:0 0 12px;">
+          لإدارة المواسم الجديدة (2027/2028 وما بعدها) بدون تعديل الكود: ① افتح الموسم الجديد بوضع <strong>اعتماد رانك الموسم الماضي لقرعة أول بطولة</strong>، ثم ② بعد انتهاء أول بطولة اضغط <strong>تصفير نقاط الموسم الماضي</strong> لبدء النقاط الجديدة.
         </p>
-        <div class="filters-grid" style="margin-bottom:10px;">
-          <div class="field">
-            <label for="ts-paste-category">المرحلة الافتراضية:</label>
-            <select id="ts-paste-category">
-              <option value="BS_U11">BS U11</option>
-              <option value="BS_U13">BS U13</option>
-              <option value="BS_U15">BS U15</option>
-              <option value="BS_U17">BS U17</option>
-              <option value="BS_U19">BS U19</option>
-              <option value="BS_U23">BS U23</option>
-              <option value="MS">MS</option>
-              <option value="GS_U11">GS U11</option>
-              <option value="GS_U13">GS U13</option>
-              <option value="GS_U15">GS U15</option>
-              <option value="GS_U17">GS U17</option>
-              <option value="GS_U19">GS U19</option>
-              <option value="GS_U23">GS U23</option>
-              <option value="WS">WS</option>
-            </select>
+
+        <div id="season-state-banner" class="formula-box" style="margin-bottom:12px;font-size:12.5px;">
+          جارٍ قراءة حالة الموسم الحالي...
+        </div>
+
+        <div class="admin-grid">
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--cyan);font-size:13.5px;">1. شيت التصنيف الرسمي (للقراءة فقط)</h4>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="season-source-id">رابط أو ID شيت التصنيف الرسمي للموسم:</label>
+              <input id="season-source-id" class="text-input" type="text" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="season-source-tab">اسم الورقة (Sheet Tab):</label>
+              <input id="season-source-tab" class="text-input" type="text" dir="ltr" value="Sheet1" />
+            </div>
+            <button id="btn-save-source-sheet" class="btn btn-sm btn-primary" type="button">حفظ شيت المصدر الرسمي</button>
           </div>
-          <div class="field">
-            <label for="ts-paste-round">الدور الذي لُعبت فيه المباراة:</label>
-            <select id="ts-paste-round">
-              <option value="R256">دور 256 (الفائز يصعد لـ 128)</option>
-              <option value="R128">دور 128 (الفائز يصعد لـ 64)</option>
-              <option value="R64">دور 64 (الفائز يصعد لـ 32 تمهيدي)</option>
-              <option value="PRELIM_R32" selected>دور 32 تمهيدي (الفائز يصعد لـ 32 رئيسي)</option>
-              <option value="MD_R32">دور 32 رئيسي (الفائز يصعد لـ 16)</option>
-              <option value="R16">دور 16 (الفائز يصعد لـ دور 8)</option>
-              <option value="QF">دور 8 (الفائز يصعد لنصف النهائي)</option>
-              <option value="SF">نصف النهائي</option>
-              <option value="FINAL">النهائي</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="ts-paste-class">فئة البطولة:</label>
-            <select id="ts-paste-class">
-              <option value="CLUB_TIER_1" selected>أندية فئة أولى — سبورتنج/المعادي (CLUB_TIER_1)</option>
-              <option value="CLUB_TIER_2">أندية فئة ثانية — الصيد/كلوب 1 (CLUB_TIER_2)</option>
-              <option value="REGIONS">بطولات المناطق (REGIONS)</option>
-              <option value="EGYPT_CUP">بطولة كأس مصر (EGYPT_CUP)</option>
-              <option value="REPUBLIC">بطولة الجمهورية (REPUBLIC)</option>
-            </select>
+
+          <div class="formula-box" style="margin-bottom:0;">
+            <h4 style="margin:0 0 8px;color:var(--gold);font-size:13.5px;">2. الانتقال لموسم جديد (مرحلتين)</h4>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+              <div class="field">
+                <label for="new-season-name">اسم الموسم:</label>
+                <input id="new-season-name" class="text-input" type="text" dir="ltr" placeholder="2027/2028" />
+              </div>
+              <div class="field">
+                <label for="new-season-start">البداية:</label>
+                <input id="new-season-start" class="text-input" type="text" dir="ltr" placeholder="2027-07-01" />
+              </div>
+              <div class="field">
+                <label for="new-season-end">النهاية:</label>
+                <input id="new-season-end" class="text-input" type="text" dir="ltr" placeholder="2028-06-30" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-start-season-carryover" class="btn btn-sm btn-primary" type="button">① فتح موسم جديد (مع رانك الموسم الماضي لأول بطولة)</button>
+              <button id="btn-finalize-season-reset" class="btn btn-sm" type="button" style="color:var(--gold);border-color:var(--gold);">② تصفير نقاط الموسم الماضي (بعد أول بطولة)</button>
+            </div>
           </div>
         </div>
-        <textarea id="ts-paste-text" rows="5" placeholder="الصق نص المباريات من TournamentSoftware هنا، أو بصيغة:&#10;BS_U11 | PRELIM_R32 | عيسي محمد عيسي | سيف تامر ابراهيم | 11-5 11-7 11-4"></textarea>
-        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
-          <button id="btn-bridge-info" class="btn" type="button">① إعداد زر المتصفح (Bookmarklet)</button>
-          <button id="btn-bridge-load" class="btn" type="button">② تحميل الصفحة المُرسلة من المتصفح</button>
-        </div>
-        <textarea id="bridge-bookmarklet" rows="3" dir="ltr" class="hidden" readonly style="margin-top:8px;font-family:Consolas,monospace;font-size:11px;"></textarea>
-        <div id="bridge-status" class="status-msg hidden"></div>
-        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
-          <button id="btn-ts-preview" class="btn" type="button">معاينة المطابقة قبل الحفظ</button>
-          <button id="btn-ts-import" class="btn btn-primary" type="button">اعتماد النتائج وتحديث الرانك فوراً</button>
-        </div>
-        <div id="admin-ts-paste-status" class="status-msg hidden"></div>
+        <div id="admin-season-status" class="status-msg hidden" style="margin-top:10px;"></div>
       </div>
     </section>
   </main>
